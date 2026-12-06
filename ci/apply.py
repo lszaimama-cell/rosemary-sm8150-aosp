@@ -68,4 +68,13 @@ src = _re.sub(r'return unlikely\(ksu_manager_appid == uid % KSU_PER_USER_RANGE\)
 open(fp, 'w', encoding='utf-8').write(src)
 drop_lines(KSU + '/supercall/dispatch.c', ['ksu_dyn_manager_io'])
 
+# 1d) drop SUSFS blocks that reference external susfs symbols
+fp = os.path.join(ROOT, KSU, 'supercall/supercall.c')
+if os.path.exists(fp):
+    src = open(fp, encoding='utf-8', errors='ignore').read()
+    new = _re.sub(r'\n#ifdef CONFIG_KSU_SUSFS\n.*?\n#endif\n', '\n', src, flags=_re.S) if '_re' in dir() else src
+    if new != src:
+        open(fp, 'w', encoding='utf-8').write(new)
+        print('cleaned supercall.c susfs block')
+
 print('patched OK (KSU only)')
