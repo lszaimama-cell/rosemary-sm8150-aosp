@@ -1,0 +1,114 @@
+name: Build AOSP Kernel
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout patches
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/aspnet || true
+          df -h /
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev zip unzip \
+            device-tree-compiler libyaml-dev pkg-config gcc-aarch64-linux-gnu \
+            clang-18 lld-18 llvm-18 python3
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+
+      - name: Clone LineageOS kernel
+        run: |
+          set -e
+          for i in 1 2 3; do
+            git clone --depth 1 -b lineage-23.2 \
+              https://github.com/LineageOS/android_kernel_xiaomi_sm8150.git k && break || sleep 5
+          done
+          cd k && git log --oneline -1
+
+      - name: Apply patches
+        run: |
+          python3 ci/apply.py k
+          cd k
+          sed -i 's/HOSTLDLIBS_dtc/HOSTLOADLIBES_dtc/' scripts/dtc/Makefile || true
+          sed -i '/regalloc-enable-advisor/d' Makefile || true
+
+      - name: Configure
+        run: |
+          set -euo pipefail
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          cd k
+          make O=out ARCH=arm64 vendor/sm8150-perf_defconfig
+          ../k/scripts/kconfig/merge_config.sh -O out out/.config \
+            arch/arm64/configs/vendor/xiaomi/sm8150-common.config \
+            arch/arm64/configs/vendor/xiaomi/raphael.config \
+            ../ci/config.fragment
+          make O=out ARCH=arm64 olddefconfig
+          grep -E "^CONFIG_(KSU|KSU_SUSFS|LOCALVERSION|LTO_CLANG|SECURITY_SELINUX)=" out/.config
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          cd k
+          ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
+            OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LD_COMPAT=ld.lld"
+          if make $ARGS -j"$(nproc)" Image.gz-dtb 2>build_lto.err; then
+            echo "TARGET=Image.gz-dtb" >> "$GITHUB_ENV"
+          else
+            echo "fallback to Image.gz + dtb"
+            tail -20 build_lto.err || true
+            make $ARGS -j"$(nproc)" Image.gz
+            make $ARGS -j"$(nproc)" dtbs || true
+            echo "TARGET=split" >> "$GITHUB_ENV"
+          fi
+          ls -l out/arch/arm64/boot/ | head -20
+
+      - name: Package AnyKernel3
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git ak3
+          rm -rf ak3/.git ak3/README.md ak3/.github
+          if [ "$TARGET" = "Image.gz-dtb" ]; then
+            cp k/out/arch/arm64/boot/Image.gz-dtb ak3/kernel
+          else
+            cp k/out/arch/arm64/boot/Image.gz ak3/kernel
+            DTB=$(ls k/out/arch/arm64/boot/dtb k/out/arch/arm64/boot/dtb.img 2>/dev/null | head -1 || true)
+            [ -n "$DTB" ] && cp "$DTB" ak3/dtb && echo "dtb from $DTB"
+          fi
+          cp ci/anykernel.sh ak3/anykernel.sh
+          ZIP="raphael-aosp-rosemary-${GITHUB_RUN_NUMBER}.zip"
+          (cd ak3 && zip -r9 "../$ZIP" . -x ".git/*")
+          ls -l "$ZIP"
+          echo "ZIP_NAME=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: raphael-aosp-rosemary-${{ github.run_number }}
+          path: raphael-aosp-rosemary-*.zip
+          if-no-files-found: error
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_number }}
+          path: |
+            k/out/.config
+            k/build_lto.err
+          if-no-files-found: ignore
