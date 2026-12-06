@@ -30,6 +30,18 @@ def insert_before(s, anchor, text, path):
 # 1) KSU driver
 copy_tree(os.path.join(SRC, 'patches/kernelsu'), os.path.join(ROOT, 'drivers/staging/kernelsu'))
 
+
+# 1b) wire KSU into staging Kconfig/Makefile
+mk_st = read('drivers/staging/Makefile')
+if 'kernelsu/' not in mk_st:
+    mk_st += '\nobj-$(CONFIG_KSU)\t\t+= kernelsu/\n'
+    write('drivers/staging/Makefile', mk_st)
+
+kc_st = read('drivers/staging/Kconfig')
+if 'kernelsu/Kconfig' not in kc_st:
+    kc_st += '\nsource "drivers/staging/kernelsu/Kconfig"\n'
+    write('drivers/staging/Kconfig', kc_st)
+
 # 2) SuSFS files
 for f in ('fs/susfs.c', 'fs/susfs_prctl.c', 'include/linux/susfs.h'):
     shutil.copyfile(os.path.join(SRC, 'patches/susfs', f), os.path.join(ROOT, f))
