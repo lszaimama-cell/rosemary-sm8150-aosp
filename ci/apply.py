@@ -90,31 +90,27 @@ if 'susfs_handle_prctl' not in sysc:
     write('kernel/sys.c', sysc)
 
 # 6) fs/proc_namespace.c : mount_hide (optional)
+def patch_func(text, fn_sig, at_marker, inject, label):
+    i = text.find(fn_sig)
+    if i < 0:
+        print('skip', label, '(function not found)'); return text
+    j = text.find(at_marker, i)
+    if j < 0:
+        print('skip', label, '(marker not found)'); return text
+    j += len(at_marker)
+    return text[:j] + inject + text[j:]
+
 try:
     pn = read('fs/proc_namespace.c')
     if 'dsh_mount_hidden' not in pn:
         pn = insert_before(pn, 'static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)',
             '#ifdef CONFIG_KSU\nextern bool dsh_mount_hidden(const struct vfsmount *mnt);\n#endif\n\n', 'fs/proc_namespace.c')
-        pn = pn.replace('''	struct super_block *sb = mnt_path.dentry->d_sb;
-	int err;
-''', '''	struct super_block *sb = mnt_path.dentry->d_sb;
-	int err;
-
-#ifdef CONFIG_KSU
-	if (dsh_mount_hidden(mnt))
-		return SEQ_SKIP;
-#endif
-''', 1)
-        pn = pn.replace('''	struct path mnt_path = { .dentry = mnt->mnt_root, .mnt = mnt };
-	int err;
-''', '''	struct path mnt_path = { .dentry = mnt->mnt_root, .mnt = mnt };
-	int err;
-
-#ifdef CONFIG_KSU
-	if (dsh_mount_hidden(mnt))
-		return 0;
-#endif
-''', 1)
+        pn = patch_func(pn, 'static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)',
+            '\tint err;\n',
+            '\n#ifdef CONFIG_KSU\n\tif (dsh_mount_hidden(mnt))\n\t\treturn SEQ_SKIP;\n#endif\n', 'mount_hide/vfsmnt')
+        pn = patch_func(pn, 'static int show_mountinfo(struct seq_file *m, struct vfsmount *mnt)',
+            '\tint err;\n',
+            '\n#ifdef CONFIG_KSU\n\tif (dsh_mount_hidden(mnt))\n\t\treturn 0;\n#endif\n', 'mount_hide/mountinfo')
         write('fs/proc_namespace.c', pn)
 except Exception as e:
     print('mount_hide patch skipped:', e)
@@ -125,19 +121,10 @@ try:
     if 'dsh_avc_spoof_tsid' not in avc:
         avc = insert_before(avc, 'noinline int slow_avc_audit(struct selinux_state *state,',
             '#ifdef CONFIG_KSU\nextern u32 dsh_avc_spoof_tsid(u32 tsid);\n#endif\n\n', 'security/selinux/avc.c')
-        old = '''	struct common_audit_data stack_data;
-	struct selinux_audit_data sad;
-'''
-        new = '''	struct common_audit_data stack_data;
-	struct selinux_audit_data sad;
-
-#ifdef CONFIG_KSU
-	tsid = dsh_avc_spoof_tsid(tsid);
-#endif
-'''
-        if old in avc:
-            avc = avc.replace(old, new, 1)
-            write('security/selinux/avc.c', avc)
+        avc = patch_func(avc, 'noinline int slow_avc_audit(struct selinux_state *state,',
+            '\tstruct selinux_audit_data sad;\n',
+            '\n#ifdef CONFIG_KSU\n\ttsid = dsh_avc_spoof_tsid(tsid);\n#endif\n', 'avc_spoof')
+        write('security/selinux/avc.c', avc)
 except Exception as e:
     print('avc_spoof patch skipped:', e)
 
