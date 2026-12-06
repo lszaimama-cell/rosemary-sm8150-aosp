@@ -50,14 +50,15 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="/usr/lib/llvm-18/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
           cd k
           make O=out ARCH=arm64 vendor/sm8150-perf_defconfig
-          ../k/scripts/kconfig/merge_config.sh -O out out/.config \
-            arch/arm64/configs/vendor/xiaomi/sm8150-common.config \
-            arch/arm64/configs/vendor/xiaomi/raphael.config \
-            ../ci/config.fragment
+          cat arch/arm64/configs/vendor/xiaomi/sm8150-common.config \
+              arch/arm64/configs/vendor/xiaomi/raphael.config \
+              ../ci/config.fragment >> out/.config
           make O=out ARCH=arm64 olddefconfig
-          grep -E "^CONFIG_(KSU|KSU_SUSFS|LOCALVERSION|LTO_CLANG|SECURITY_SELINUX)=" out/.config
+          grep -E "^CONFIG_(KSU|KSU_SUSFS|LOCALVERSION|LTO_CLANG|SECURITY_SELINUX|COMPAT)=" out/.config | tee ../config-check.txt
 
       - name: Build
         run: |
