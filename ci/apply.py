@@ -77,4 +77,14 @@ if os.path.exists(fp):
         open(fp, 'w', encoding='utf-8').write(new)
         print('cleaned supercall.c susfs block')
 
+# 8) display: bring the MIUI EA8076 panel (60/75/90Hz) into the dtbo overlay
+_disp_src = os.path.join(SRC, 'patches/display')
+_disp_dst = os.path.join(ROOT, 'arch/arm64/boot/dts/qcom/xiaomi/overlay/common/display')
+if os.path.isdir(_disp_src) and os.path.isdir(_disp_dst):
+    for f in os.listdir(_disp_src):
+        shutil.copyfile(os.path.join(_disp_src, f), os.path.join(_disp_dst, f))
+        print('display panel replaced:', f)
+else:
+    print('display patch skipped (dir missing)')
+
 print('patched OK (KSU only)')

@@ -77,24 +77,27 @@ jobs:
             make $ARGS -j"$(nproc)" dtbs || true
             echo "TARGET=split" >> "$GITHUB_ENV"
           fi
+          echo "building raphael dtb + dtbo..."
+          make $ARGS -j"$(nproc)" \
+            arch/arm64/boot/dts/qcom/raphael-sm8150.dtb \
+            arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dtbo || echo "dtb/dtbo build failed"
+          ls -l out/arch/arm64/boot/dts/qcom/ | grep -E "raphael.*(dtb|dtbo)" | head -10
           ls -l out/arch/arm64/boot/ | head -20
 
       - name: Package AnyKernel3
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git ak3
-          rm -rf ak3/.git ak3/README.md ak3/.github
-          if [ "$TARGET" = "Image.gz-dtb" ]; then
-            cp k/out/arch/arm64/boot/Image.gz-dtb ak3/kernel
-          else
-            cp k/out/arch/arm64/boot/Image.gz ak3/kernel
-            DTB=$(ls k/out/arch/arm64/boot/dtb k/out/arch/arm64/boot/dtb.img 2>/dev/null | head -1 || true)
-            [ -n "$DTB" ] && cp "$DTB" ak3/dtb && echo "dtb from $DTB"
-          fi
+          cp -a ci/ak3 ak3
+          rm -f ak3/META-INF/CERT.SF ak3/META-INF/CERT.RSA ak3/META-INF/MANIFEST.MF
+          cp k/out/arch/arm64/boot/Image.gz ak3/Image.gz
+          DTB=$(ls k/out/arch/arm64/boot/dts/qcom/raphael-sm8150.dtb 2>/dev/null | head -1 || true)
+          if [ -n "$DTB" ]; then cp "$DTB" ak3/dtb; echo "dtb: $DTB"; else echo "no dtb"; exit 1; fi
+          DTBO=$(ls k/out/arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dtbo 2>/dev/null | head -1 || true)
+          if [ -n "$DTBO" ]; then python3 ci/mkdtbo.py "$DTBO" ak3/dtbo.img; else echo "no dtbo"; exit 1; fi
           cp ci/anykernel.sh ak3/anykernel.sh
           ZIP="raphael-aosp-rosemary-${GITHUB_RUN_NUMBER}.zip"
           (cd ak3 && zip -r9 "../$ZIP" . -x ".git/*")
-          ls -l "$ZIP"
+          ls -l "$ZIP" ak3/dtbo.img ak3/Image.gz ak3/dtb
           echo "ZIP_NAME=$ZIP" >> "$GITHUB_ENV"
 
       - name: Upload artifact

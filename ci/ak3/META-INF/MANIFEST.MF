@@ -1,0 +1,39 @@
+Manifest-Version: 1.0
+Created-By: 1.0 (Android SignApk)
+
+Name: META-INF/com/google/android/updater-script
+SHA1-Digest: WsOCMt+HT1XyGEDWnQNp//C5hW0=
+
+Name: tools/ak3-custom.sh
+SHA1-Digest: OXj4iDRvI09gypYbtfdSwwDQToA=
+
+Name: anykernel.sh
+SHA1-Digest: 1UGvwwZe5iXkR5pteNj4SOHuPrI=
+
+Name: tools/ak3-core.sh
+SHA1-Digest: cUa84jQWIxsmf6d3Sm1XTkpR5sU=
+
+Name: dtb
+SHA1-Digest: qODdUVCcYpukHhatBEK5ecQyCyo=
+
+Name: META-INF/com/google/android/update-binary
+SHA1-Digest: Pkzh2mql7Me+4v/pAypyPrdEu60=
+
+Name: tools/magiskboot
+SHA1-Digest: UNzh21cOCSiBf9xj5H2/7e5JGfw=
+
+Name: dtbo.img
+SHA1-Digest: oySvkIOtYKsedPeuBSgFqC3G17g=
+
+Name: tools/busybox
+SHA1-Digest: nHYQ/GcS/W8DV1HrDogP+U9ux1w=
+
+Name: Image.gz
+SHA1-Digest: fenBgVfsCHgTEFlL6LYCjMf8CNM=
+
+Name: tools/fdtput
+SHA1-Digest: Stmdmzoyt9NeWN7wr6o79GpyQgQ=
+
+Name: LICENSE
+SHA1-Digest: TvQNkMD8zDXXJW23iv65hdJ2qxU=
+
