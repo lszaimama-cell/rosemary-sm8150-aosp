@@ -87,4 +87,36 @@ if os.path.isdir(_disp_src) and os.path.isdir(_disp_dst):
 else:
     print('display patch skipped (dir missing)')
 
+# 8b) drop non-raphael xiaomi overlays (they fail to compile on this tree)
+try:
+    def filter_cont(lines, marker, drop):
+        out, i = [], 0
+        while i < len(lines):
+            if lines[i].startswith(marker):
+                block = [lines[i]]
+                i += 1
+                while block[-1].rstrip().endswith('\\') and i < len(lines):
+                    block.append(lines[i])
+                    i += 1
+                head, items = block[0], block[1:]
+                kept = [b for b in items if not any(d in b for d in drop)]
+                if kept:
+                    kept[-1] = kept[-1].rstrip().rstrip('\\').rstrip() + '\n'
+                    out.append(head)
+                    out.extend(kept)
+                continue
+            out.append(lines[i])
+            i += 1
+        return out
+
+    mkd = read('arch/arm64/boot/dts/qcom/Makefile')
+    lines = filter_cont(mkd.splitlines(True), 'dtbo-$(CONFIG_ARCH_SM8150)',
+                        ('andromeda', 'cepheus', 'crux', 'nabu', 'vayu'))
+    new_mk = ''.join(lines)
+    if new_mk != mkd:
+        write('arch/arm64/boot/dts/qcom/Makefile', new_mk)
+        print('dts Makefile: non-raphael xiaomi overlays dropped')
+except Exception as e:
+    print('dts Makefile filter skipped:', e)
+
 print('patched OK (KSU only)')
