@@ -79,9 +79,16 @@ jobs:
             make $ARGS -j"$(nproc)" dtbs || true
             echo "TARGET=split" >> "$GITHUB_ENV"
           fi
-          echo "building dtbs (raphael overlay only)"
-          make $ARGS -j"$(nproc)" DTC_FLAGS="-@" dtbs || echo "dtbs failed"
-          ls -l out/arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dtbo 2>/dev/null || echo "no raphael dtbo"
+          echo "building raphael dtbo manually (cpp + dtc -@)"
+          sudo apt-get install -y -q device-tree-compiler >/dev/null 2>&1 || true
+          mkdir -p k/out/arch/arm64/boot/dts/qcom
+          DTS=k/arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dts
+          cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+            -I k/include -I k/arch/arm64/include -I k/arch/arm64/boot/dts \
+            -I k/arch/arm64/boot/dts/qcom -I k/arch/arm64/boot/dts/qcom/xiaomi/overlay/raphael \
+            "$DTS" -o /tmp/raphael.dts
+          dtc -@ -I dts -O dtb -o k/out/arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dtbo /tmp/raphael.dts
+          ls -l k/out/arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dtbo
       - name: Package AnyKernel3
         run: |
           set -euo pipefail
