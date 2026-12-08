@@ -43,6 +43,7 @@ jobs:
         run: |
           python3 ci/apply.py k
           python3 ci/apply_kcal.py k
+          python3 ci/fix_dtbo.py k
           cd k
           sed -i 's/HOSTLDLIBS_dtc/HOSTLOADLIBES_dtc/' scripts/dtc/Makefile || true
           sed -i '/regalloc-enable-advisor/d' Makefile || true
