@@ -80,8 +80,7 @@ jobs:
             echo "TARGET=split" >> "$GITHUB_ENV"
           fi
           echo "building dtbs (raphael overlay only)"
-          export DTC_FLAGS="-@"
-          make $ARGS -j"$(nproc)" dtbs || echo "dtbs failed"
+          make $ARGS -j"$(nproc)" DTC_FLAGS="-@" dtbs || echo "dtbs failed"
           ls -l out/arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dtbo 2>/dev/null || echo "no raphael dtbo"
       - name: Package AnyKernel3
         run: |
