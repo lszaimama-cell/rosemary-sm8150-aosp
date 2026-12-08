@@ -100,7 +100,7 @@ jobs:
           cp k/out/arch/arm64/boot/Image.gz ak3/Image.gz
           DTBO=$(ls k/out/arch/arm64/boot/dts/qcom/raphael-sm8150-overlay.dtbo 2>/dev/null | head -1 || true)
           if [ -z "$DTBO" ]; then echo "no raphael dtbo, abort"; exit 1; fi
-          python3 ci/mkdtbo.py "$DTBO" ak3/dtbo.img
+          python3 ci/mkdtbo.py ak3/dtbo.img "$DTBO"
           cp ci/anykernel.sh ak3/anykernel.sh
           ZIP="raphael-aosp-rosemary-${GITHUB_RUN_NUMBER}.zip"
           (cd ak3 && zip -r9 "../$ZIP" . -x ".git/*")
