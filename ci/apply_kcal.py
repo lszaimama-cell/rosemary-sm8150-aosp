@@ -91,4 +91,35 @@ if 'g_pcc_crtc' not in cp:
                     func + 'int sde_cp_crtc_get_property(struct drm_crtc *crtc,', 1)
     write('drivers/gpu/drm/msm/sde/sde_color_processing.c', cp)
 
+# 6) refresh-rate helper needed by KCAL (69-90Hz presets)
+try:
+    hdr = os.path.join(SRC, 'patches/kcal/include/drm/drm_refresh_rate.h')
+    hdr_dst = os.path.join(ROOT, 'include/drm/drm_refresh_rate.h')
+    shutil.copyfile(hdr, hdr_dst)
+
+    dd = read('drivers/gpu/drm/msm/dsi-staging/dsi_display.c')
+    if 'cur_refresh_rate' not in dd:
+        if '#include <drm/drm_refresh_rate.h>' not in dd:
+            idx = dd.find('#include')
+            dd = dd[:idx] + '#include <drm/drm_refresh_rate.h>\n' + dd[idx:]
+        anchor_var = 'static void dsi_display_mask_ctrl_error_interrupts'
+        dd = dd.replace(anchor_var,
+                        'static unsigned int cur_refresh_rate = 60;\n\n' + anchor_var, 1)
+
+        anchor_fn = '\tpriv_info = mode->priv_info;\n'
+        insert = ('#ifdef CONFIG_DRM_MSM_KCAL_CTRL\n'
+                  '\tWRITE_ONCE(cur_refresh_rate, mode->timing.refresh_rate);\n'
+                  '#endif\n')
+        dd = dd.replace(anchor_fn, insert + anchor_fn, 1)
+
+        func = ('unsigned int dsi_panel_get_refresh_rate(void)\n'
+                '{\n'
+                '\treturn READ_ONCE(cur_refresh_rate);\n'
+                '}\n')
+        dd = dd + '\n' + func
+        write('drivers/gpu/drm/msm/dsi-staging/dsi_display.c', dd)
+        print('refresh rate helper added')
+except Exception as e:
+    print('refresh rate helper failed:', e)
+
 print('kcal patched')
