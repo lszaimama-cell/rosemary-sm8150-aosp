@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Port SUSFS (susfs4ksu 4.14 style) into the LineageOS sm8150 tree."""
+import os, shutil, sys
+
+ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.dirname(HERE)
+
+def read(p):
+    with open(os.path.join(ROOT, p), encoding='utf-8', errors='ignore') as f:
+        return f.read()
+
+def write(p, s):
+    with open(os.path.join(ROOT, p), 'w', encoding='utf-8') as f:
+        f.write(s)
+
+# 1) core files
+for rel in ('fs/susfs.c', 'fs/susfs_prctl.c', 'include/linux/susfs.h'):
+    shutil.copyfile(os.path.join(SRC, 'patches/susfs', rel), os.path.join(ROOT, rel))
+print('susfs files copied')
+
+# 2) fs/Makefile
+mk = read('fs/Makefile')
+if 'susfs.o' not in mk:
+    mk += '\nobj-$(CONFIG_KSU_SUSFS) += susfs.o\nobj-$(CONFIG_KSU_SUSFS) += susfs_prctl.o\n'
+    write('fs/Makefile', mk)
+    print('fs/Makefile updated')
+
+# 3) kernel/sys.c: include + uname spoof + prctl hook
+s = read('kernel/sys.c')
+if 'linux/susfs.h' not in s:
+    s = s.replace('#include <linux/prctl.h>', '#include <linux/prctl.h>\n#include <linux/susfs.h>', 1)
+if 'susfs_spoof_uname' not in s:
+    a = ('\tup_read(&uts_sem);\n'
+         '\tif (copy_to_user(name, &tmp, sizeof(tmp)))\n')
+    if a in s:
+        s = s.replace(a, '\tup_read(&uts_sem);\n'
+                          '#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME\n'
+                          '\tsusfs_spoof_uname(&tmp);\n'
+                          '#endif\n'
+                          '\tif (copy_to_user(name, &tmp, sizeof(tmp)))\n', 1)
+if 'susfs_handle_prctl' not in s:
+    a = ('\tstruct task_struct *me = current;\n'
+         '\tunsigned char comm[sizeof(me->comm)];\n'
+         '\tlong error;\n')
+    if a in s:
+        s = s.replace(a, a + '\n#ifdef CONFIG_KSU_SUSFS\n'
+                            '\tif (option == 0xDEADBEEF) {\n'
+                            '\t\tif (susfs_handle_prctl(option, arg2, arg3, arg4, arg5))\n'
+                            '\t\t\treturn 0;\n'
+                            '\t}\n'
+                            '#endif\n', 1)
+write('kernel/sys.c', s)
+print('kernel/sys.c patched')
+
+# 4) fs/proc_namespace.c: hide mounts
+s = read('fs/proc_namespace.c')
+if 'linux/susfs.h' not in s:
+    s = s.replace('#include <linux/seq_file.h>', '#include <linux/seq_file.h>\n#include <linux/susfs.h>', 1)
+if 'susfs_sus_mount' not in s:
+    a = ('\tstruct proc_mounts *p = m->private;\n'
+         '\tstruct mount *r = real_mount(mnt);\n'
+         '\tstruct super_block *sb = mnt->mnt_sb;\n'
+         '\tstruct path mnt_path = { .dentry = mnt->mnt_root, .mnt = mnt };\n'
+         '\tint err;\n')
+    hook = a + ('\n#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n'
+                '\tif (susfs_sus_mount(mnt, &mnt_path))\n'
+                '\t\treturn 0;\n'
+                '#endif\n')
+    if a in s:
+        s = s.replace(a, hook, 1)
+write('fs/proc_namespace.c', s)
+print('fs/proc_namespace.c patched')
+
+# 5) fs/namespace.c: expose path_umount (needed by susfs.c)
+s = read('fs/namespace.c')
+if 'EXPORT_SYMBOL(path_umount)' not in s:
+    s += ('\nint path_umount(struct path *path, int flags)\n'
+          '{\n'
+          '\tstruct mount *mnt = real_mount(path->mnt);\n'
+          '\tint ret;\n'
+          '\n'
+          '\tif (!path)\n'
+          '\t\treturn -EINVAL;\n'
+          '\n'
+          '\tret = may_umount(mnt);\n'
+          '\tif (ret)\n'
+          '\t\treturn ret;\n'
+          '\n'
+          '\tdown_write(&namespace_sem);\n'
+          '\tret = do_umount(mnt, flags);\n'
+          '\tup_write(&namespace_sem);\n'
+          '\n'
+          '\treturn ret;\n'
+          '}\n'
+          'EXPORT_SYMBOL(path_umount);\n')
+    write('fs/namespace.c', s)
+    print('fs/namespace.c path_umount added')
+
+print('susfs patch done')
