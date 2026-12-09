@@ -17,7 +17,18 @@ def write(p, s):
 # 1) core files
 for rel in ('fs/susfs.c', 'fs/susfs_prctl.c', 'include/linux/susfs.h'):
     shutil.copyfile(os.path.join(SRC, 'patches/susfs', rel), os.path.join(ROOT, rel))
-print('susfs files copied')# declare path_umount (not part of stock 4.14 API)
+print('susfs files copied')# KSU supercall: ensure susfs declaration is visible
+fp = os.path.join(ROOT, 'drivers/staging/kernelsu/supercall/supercall.c')
+if os.path.exists(fp):
+    src = open(fp, encoding='utf-8', errors='ignore').read()
+    if '#include <linux/susfs.h>' not in src:
+        idx = src.find('#include')
+        if idx >= 0:
+            src = src[:idx] + '#include <linux/susfs.h>\n' + src[idx:]
+            open(fp, 'w', encoding='utf-8').write(src)
+            print('supercall.c: susfs.h added')
+
+# declare path_umount (not part of stock 4.14 API)
 fp = os.path.join(ROOT, 'fs/susfs.c')
 src = open(fp, encoding='utf-8', errors='ignore').read()
 if 'extern int path_umount' not in src:
