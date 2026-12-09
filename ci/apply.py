@@ -56,7 +56,7 @@ def drop_lines(path, needles):
         open(fp, 'w', encoding='utf-8').write(''.join(out))
         print('cleaned', path, len(src) - len(out), 'lines')
 
-drop_lines(KSU + '/ksu.c', ['dsh_avc_spoof', 'dsh_mount_hide', 'dsh_dyn_manager', 'susfs'])
+drop_lines(KSU + '/ksu.c', ['dsh_avc_spoof', 'dsh_mount_hide', 'dsh_dyn_manager'])
 drop_lines(KSU + '/runtime/ksud.c', ['dsh_avc_resolve_sids'])
 # manager_identity.h: restore stock uid check (avoid dangling '||')
 import re as _re
