@@ -41,7 +41,7 @@ if 'frame_threshold_time_us' not in s:
 
 # 3) dsi_panel.c: add calc function
 CALC = r'''
-static void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,
+void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,
 			struct dsi_display_mode *mode, u32 frame_threshold_us)
 {
 	u32 frame_time_us, nslices;
@@ -110,7 +110,7 @@ if 'dsi_panel_calc_dsi_transfer_time' not in s:
 s = read(D + 'dsi_panel.h')
 if 'dsi_panel_calc_dsi_transfer_time' not in s:
     anchor = 'int dsi_panel_get_mode(struct dsi_panel *panel,'
-    decl = ('static void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,\n'
+    decl = ('void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,\n'
             '\t\t\tstruct dsi_display_mode *mode, u32 frame_threshold_us);\n\n')
     s = s.replace(anchor, decl + anchor, 1)
     write(D + 'dsi_panel.h', s)
