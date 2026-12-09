@@ -17,7 +17,15 @@ def write(p, s):
 # 1) core files
 for rel in ('fs/susfs.c', 'fs/susfs_prctl.c', 'include/linux/susfs.h'):
     shutil.copyfile(os.path.join(SRC, 'patches/susfs', rel), os.path.join(ROOT, rel))
-print('susfs files copied')
+print('susfs files copied')# 4.14 compat: vm_flags_t -> unsigned long
+for rel in ('include/linux/susfs.h', 'fs/susfs.c'):
+    fp = os.path.join(ROOT, rel)
+    src = open(fp, encoding='utf-8', errors='ignore').read()
+    if 'vm_flags_t' in src:
+        open(fp, 'w', encoding='utf-8').write(src.replace('vm_flags_t', 'unsigned long'))
+        print('compat:', rel)
+
+
 
 # 2) fs/Makefile
 mk = read('fs/Makefile')
