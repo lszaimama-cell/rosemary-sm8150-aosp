@@ -52,6 +52,12 @@ static void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,
 
 	const u32 packet_overhead = 56;
 
+	if (!config || !mode || !timing || !timing->refresh_rate)
+		return;
+
+	if (!mode->priv_info)
+		return;
+
 	frame_time_us = mult_frac(1000, 1000, (timing->refresh_rate));
 
 	if (timing->dsc_enabled) {
@@ -82,6 +88,9 @@ static void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,
 		timing->dsi_transfer_time_us = frame_time_us -
 				frame_threshold_us;
 	}
+
+	if (!timing->dsi_transfer_time_us)
+		timing->dsi_transfer_time_us = frame_time_us;
 
 	pclk_rate_hz = min_bitclk_hz * frame_time_us;
 	do_div(pclk_rate_hz, timing->dsi_transfer_time_us);
