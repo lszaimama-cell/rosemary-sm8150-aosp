@@ -17,7 +17,16 @@ def write(p, s):
 # 1) core files
 for rel in ('fs/susfs.c', 'fs/susfs_prctl.c', 'include/linux/susfs.h'):
     shutil.copyfile(os.path.join(SRC, 'patches/susfs', rel), os.path.join(ROOT, rel))
-print('susfs files copied')# 4.14 compat: vm_flags_t -> unsigned long
+print('susfs files copied')# declare path_umount (not part of stock 4.14 API)
+fp = os.path.join(ROOT, 'fs/susfs.c')
+src = open(fp, encoding='utf-8', errors='ignore').read()
+if 'extern int path_umount' not in src:
+    idx = src.find('#include')
+    src = src[:idx] + 'extern int path_umount(struct path *path, int flags);\n' + src[idx:]
+    open(fp, 'w', encoding='utf-8').write(src)
+    print('path_umount declared in susfs.c')
+
+# 4.14 compat: vm_flags_t -> unsigned long
 for rel in ('include/linux/susfs.h', 'fs/susfs.c'):
     fp = os.path.join(ROOT, rel)
     src = open(fp, encoding='utf-8', errors='ignore').read()
