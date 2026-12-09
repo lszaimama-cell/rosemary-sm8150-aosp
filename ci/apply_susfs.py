@@ -56,7 +56,9 @@ print('kernel/sys.c patched')
 # 4) fs/proc_namespace.c: hide mounts
 s = read('fs/proc_namespace.c')
 if 'linux/susfs.h' not in s:
-    s = s.replace('#include <linux/seq_file.h>', '#include <linux/seq_file.h>\n#include <linux/susfs.h>', 1)
+    a_inc = '#include <linux/mnt_namespace.h>\n'
+    if a_inc in s:
+        s = s.replace(a_inc, a_inc + '#include <linux/susfs.h>\n', 1)
 if 'susfs_sus_mount' not in s:
     a = ('\tstruct proc_mounts *p = m->private;\n'
          '\tstruct mount *r = real_mount(mnt);\n'

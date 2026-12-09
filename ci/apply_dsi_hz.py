@@ -64,15 +64,15 @@ void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,
 		nslices = (timing->h_active) / (dsc->slice_width);
 		bits_per_line = ((dsc->slice_width * dsc->bpp) +
 				packet_overhead) * nslices;
-		bits_per_line = bits_per_line / (config->num_data_lanes);
+		bits_per_line = bits_per_line / (config->data_lanes);
 		min_bitclk_hz = (bits_per_line * timing->v_active *
 					timing->refresh_rate);
 	} else {
 		total_active_pixels = ((DSI_H_ACTIVE_DSC(timing)
 					* timing->v_active));
 		min_bitclk_hz = (total_active_pixels * (timing->refresh_rate) *
-				(config->bpp));
-		do_div(min_bitclk_hz, config->num_data_lanes);
+				(24));
+		do_div(min_bitclk_hz, config->data_lanes);
 	}
 
 	timing->min_dsi_clk_hz = min_bitclk_hz;
@@ -94,8 +94,8 @@ void dsi_panel_calc_dsi_transfer_time(struct dsi_host_common_cfg *config,
 
 	pclk_rate_hz = min_bitclk_hz * frame_time_us;
 	do_div(pclk_rate_hz, timing->dsi_transfer_time_us);
-	pixel_clk_khz = pclk_rate_hz * config->num_data_lanes;
-	do_div(pixel_clk_khz, config->bpp);
+	pixel_clk_khz = pclk_rate_hz * config->data_lanes;
+	do_div(pixel_clk_khz, 24);
 	mode->pixel_clk_khz = pixel_clk_khz / 1000;
 }
 '''
