@@ -21,10 +21,11 @@ print('susfs files copied')# declare path_umount (not part of stock 4.14 API)
 fp = os.path.join(ROOT, 'fs/susfs.c')
 src = open(fp, encoding='utf-8', errors='ignore').read()
 if 'extern int path_umount' not in src:
-    idx = src.find('#include')
-    src = src[:idx] + 'extern int path_umount(struct path *path, int flags);\n' + src[idx:]
-    open(fp, 'w', encoding='utf-8').write(src)
-    print('path_umount declared in susfs.c')
+    anchor_inc = '#include <linux/susfs.h>\n'
+    if anchor_inc in src:
+        src = src.replace(anchor_inc, anchor_inc + 'extern int path_umount(struct path *path, int flags);\n', 1)
+        open(fp, 'w', encoding='utf-8').write(src)
+        print('path_umount declared after includes')
 
 # 4.14 compat: vm_flags_t -> unsigned long
 for rel in ('include/linux/susfs.h', 'fs/susfs.c'):
