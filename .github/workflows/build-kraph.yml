@@ -57,6 +57,8 @@ jobs:
           cd k
           sed -i 's/ -mllvm -regalloc-enable-advisor=release//g' Makefile
           grep -n "regalloc" Makefile || echo "regalloc flags removed"
+          sed -i 's/ld\.gold/ld.lld/g' arch/arm64/kernel/vdso/Makefile arch/arm64/Makefile 2>/dev/null || true
+          grep -rn "ld.lld" arch/arm64/kernel/vdso/Makefile arch/arm64/Makefile 2>/dev/null | head -3
 
       - name: Configure
         run: |
