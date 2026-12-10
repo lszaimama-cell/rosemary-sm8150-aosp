@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get update -y
           for i in 1 2 3; do
-            if sudo apt-get install -y bc bison build-essential flex libssl-dev libelf-dev python3 device-tree-compiler libyaml-dev pkg-config gcc-aarch64-linux-gnu clang lld llvm; then
+            if sudo apt-get install -y bc bison build-essential flex libssl-dev libelf-dev python3 device-tree-compiler libyaml-dev pkg-config gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu clang lld llvm; then
               echo "deps ok"; break
             fi
             sleep 5
