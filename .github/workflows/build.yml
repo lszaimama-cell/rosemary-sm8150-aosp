@@ -55,6 +55,14 @@ jobs:
           sed -i 's/HOSTLDLIBS_dtc/HOSTLOADLIBES_dtc/' scripts/dtc/Makefile || true
           sed -i '/regalloc-enable-advisor/d' Makefile || true
 
+      - name: Fix assembler check (min-tool-version.sh missing in tree)
+        run: |
+          if [ ! -f k/scripts/min-tool-version.sh ]; then
+            printf '#!/bin/sh\ncase "$1" in\nbinutils) echo 2.23.0 ;;\ngcc) echo 5.1.0 ;;\n*) echo 0 ;;\nesac\n' > k/scripts/min-tool-version.sh
+            chmod +x k/scripts/min-tool-version.sh
+            echo "created min-tool-version.sh"
+          fi
+
       - name: Configure
         run: |
           set -euo pipefail
