@@ -1,0 +1,34 @@
+From c698769580e6ab7af0e0f08c5499673960a49d3f Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:44:20 +0800
+Subject: [PATCH 07/29] ci: link 32-bit vdso with lld (LD_COMPAT)
+
+---
+ .github/workflows/build.yml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 92e356271..6134d59d6 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -65,7 +65,7 @@ jobs:
+           export ARCH=arm64 SUBARCH=arm64
+           make O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
+             OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+-            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
++            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LD_COMPAT=ld.lld \
+             raphael_defconfig
+           ./scripts/config --file out/.config -e KSU -e KSU_LSM_SECURITY_HOOKS
+           if [ "${{ inputs.lto }}" = "false" ]; then
+@@ -81,7 +81,7 @@ jobs:
+           export ARCH=arm64 SUBARCH=arm64
+           make O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
+             OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+-            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
++            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LD_COMPAT=ld.lld \
+             -j"$(nproc)" Image.gz dtbo.img
+           ls -l out/arch/arm64/boot/Image.gz* out/arch/arm64/boot/dtbo.img
+ 
+-- 
+2.43.0
+

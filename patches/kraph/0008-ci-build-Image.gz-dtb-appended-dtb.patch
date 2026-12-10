@@ -1,0 +1,27 @@
+From cd1e16e5cc36dc5852eebcd207fbd0539245ae98 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 22:01:06 +0800
+Subject: [PATCH 08/29] ci: build Image.gz-dtb (appended dtb)
+
+---
+ .github/workflows/build.yml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 6134d59d6..26ec665ae 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -82,8 +82,8 @@ jobs:
+           make O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
+             OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LD_COMPAT=ld.lld \
+-            -j"$(nproc)" Image.gz dtbo.img
+-          ls -l out/arch/arm64/boot/Image.gz* out/arch/arm64/boot/dtbo.img
++            -j"$(nproc)" Image.gz-dtb dtbo.img
++          ls -l out/arch/arm64/boot/Image.gz-dtb out/arch/arm64/boot/dtbo.img
+ 
+       - name: Package AnyKernel3
+         run: |
+-- 
+2.43.0
+

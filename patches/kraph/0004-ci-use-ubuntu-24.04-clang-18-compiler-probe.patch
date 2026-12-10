@@ -1,0 +1,64 @@
+From db8f6f0d0f4107eb4567d6a2fe2015d57f509534 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:21:34 +0800
+Subject: [PATCH 04/29] ci: use ubuntu-24.04 clang-18 + compiler probe
+
+---
+ .github/workflows/build.yml | 20 ++++++++++++++------
+ 1 file changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 26740a109..bc953937d 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -16,7 +16,7 @@ permissions:
+ 
+ jobs:
+   build:
+-    runs-on: ubuntu-22.04
++    runs-on: ubuntu-24.04
+     steps:
+       - name: Checkout
+         uses: actions/checkout@v4
+@@ -34,17 +34,25 @@ jobs:
+           sudo apt-get update -qq
+           sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
+             zip unzip device-tree-compiler gcc-aarch64-linux-gnu \
+-            clang-14 lld-14 llvm-14
+-          echo "/usr/lib/llvm-14/bin" >> "$GITHUB_PATH"
+-          export PATH="/usr/lib/llvm-14/bin:$PATH"
++            clang-18 lld-18 llvm-18
++          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
++          export PATH="/usr/lib/llvm-18/bin:$PATH"
+           clang --version
+           ld.lld --version
+           llvm-ar --version | head -1
+ 
++      - name: Compiler probe
++        run: |
++          set -x
++          echo 'int main(void){return 0;}' > /tmp/t.c
++          clang --target=aarch64-linux-gnu -mllvm -hot-cold-split=true \
++            -mllvm -regalloc-enable-advisor=release -fstack-protector-strong \
++            -c /tmp/t.c -o /tmp/t.o && echo PROBE_OK
++
+       - name: Configure
+         run: |
+           set -euo pipefail
+-          export PATH="/usr/lib/llvm-14/bin:$PATH"
++          export PATH="/usr/lib/llvm-18/bin:$PATH"
+           export ARCH=arm64 SUBARCH=arm64
+           make O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
+             OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+@@ -60,7 +68,7 @@ jobs:
+       - name: Build
+         run: |
+           set -euo pipefail
+-          export PATH="/usr/lib/llvm-14/bin:$PATH"
++          export PATH="/usr/lib/llvm-18/bin:$PATH"
+           export ARCH=arm64 SUBARCH=arm64
+           make O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
+             OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+-- 
+2.43.0
+

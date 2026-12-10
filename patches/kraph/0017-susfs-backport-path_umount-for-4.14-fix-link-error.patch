@@ -1,0 +1,48 @@
+From aba1cffe3b8c2699d7e234d50c261d8ac42054ad Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 00:23:52 +0800
+Subject: [PATCH 17/29] susfs: backport path_umount for 4.14 (fix link error)
+
+---
+ fs/namespace.c | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/fs/namespace.c b/fs/namespace.c
+index d772fe46e..df34c2f6a 100644
+--- a/fs/namespace.c
++++ b/fs/namespace.c
+@@ -1739,6 +1739,31 @@ static inline bool may_mandlock(void)
+ }
+ #endif
+ 
++#ifdef CONFIG_KSU_SUSFS
++/* Backport of path_umount() for 4.14, used by SUSFS try_umount. */
++int path_umount(struct path *path, int flags)
++{
++	struct mount *mnt = real_mount(path->mnt);
++
++	if (flags & ~(MNT_FORCE | MNT_DETACH | MNT_EXPIRE | UMOUNT_NOFOLLOW))
++		return -EINVAL;
++
++	if (!may_mount())
++		return -EPERM;
++
++	if (path->dentry != path->mnt->mnt_root)
++		return -EINVAL;
++
++	if (!check_mnt(mnt))
++		return -EINVAL;
++
++	if (mnt->mnt.mnt_flags & MNT_LOCKED)
++		return -EINVAL;
++
++	return do_umount(mnt, flags);
++}
++#endif
++
+ /*
+  * Now umount can handle mount points as well as block devices.
+  * This is important for filesystems which use unnamed block devices.
+-- 
+2.43.0
+

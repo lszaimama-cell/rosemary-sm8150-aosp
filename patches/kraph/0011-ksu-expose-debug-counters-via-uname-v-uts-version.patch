@@ -1,0 +1,94 @@
+From 8b4a763ea9d62f76c8bc007071b031914f09bc2c Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 00:02:15 +0800
+Subject: [PATCH 11/29] ksu: expose debug counters via uname -v (uts version)
+
+---
+ drivers/staging/kernelsu/ksu.c                | 30 +++++++++++++++++++
+ .../staging/kernelsu/manager/pkg_observer.c   |  1 +
+ .../staging/kernelsu/manager/throne_tracker.c |  2 ++
+ 3 files changed, 33 insertions(+)
+
+diff --git a/drivers/staging/kernelsu/ksu.c b/drivers/staging/kernelsu/ksu.c
+index 130788c9c..9693a4091 100644
+--- a/drivers/staging/kernelsu/ksu.c
++++ b/drivers/staging/kernelsu/ksu.c
+@@ -24,6 +24,7 @@
+ #include <linux/proc_fs.h>
+ #include <linux/seq_file.h>
+ unsigned long ksu_dbg_setresuid, ksu_dbg_fd_install, ksu_dbg_reboot_magic, ksu_dbg_ioctl;
++unsigned long ksu_dbg_rename, ksu_dbg_track, ksu_dbg_crown;
+ /* ---- end DSH ---- */
+ 
+ // selinux includes
+@@ -361,6 +362,35 @@ MODULE_LICENSE("GPL");
+ MODULE_AUTHOR("weishu");
+ MODULE_DESCRIPTION("Android KernelSU");
+ 
++/* ---- DSH debug: uname -v channel ---- */
++#include <linux/utsname.h>
++#include <linux/kthread.h>
++#include <linux/delay.h>
++
++static int ksu_dbg_uts_fn(void *arg)
++{
++	char buf[__NEW_UTS_LEN + 1];
++	int i;
++
++	for (i = 0; i < 240; i++) {
++		snprintf(buf, sizeof(buf),
++			 "#1 KSU m=%d su=%lu fd=%lu rb=%lu rn=%lu tr=%lu cr=%lu",
++			 ksu_manager_appid, ksu_dbg_setresuid, ksu_dbg_fd_install,
++			 ksu_dbg_reboot_magic, ksu_dbg_rename, ksu_dbg_track, ksu_dbg_crown);
++		strscpy(init_uts_ns.name.version, buf, sizeof(init_uts_ns.name.version));
++		msleep(i < 60 ? 3000 : 15000);
++	}
++	return 0;
++}
++
++static int __init ksu_dbg_uts_init(void)
++{
++	kthread_run(ksu_dbg_uts_fn, NULL, "ksu_dbg");
++	return 0;
++}
++late_initcall(ksu_dbg_uts_init);
++/* ---- end DSH uts ---- */
++
+ /* ---- DSH debug: /proc/ksu_status ---- */
+ 
+ static int ksu_status_show(struct seq_file *m, void *v)
+diff --git a/drivers/staging/kernelsu/manager/pkg_observer.c b/drivers/staging/kernelsu/manager/pkg_observer.c
+index 8a7d780c3..b97d8303d 100644
+--- a/drivers/staging/kernelsu/manager/pkg_observer.c
++++ b/drivers/staging/kernelsu/manager/pkg_observer.c
+@@ -58,6 +58,7 @@ static void ksu_rename_observer_slow(struct dentry *old_dentry, struct dentry *n
+ 
+ static inline void ksu_rename_observer(struct dentry *old_dentry, struct dentry *new_dentry)
+ {
++	ksu_dbg_rename++;
+ 	// skip kernel threads
+ 	if (!current->mm)
+ 		return;
+diff --git a/drivers/staging/kernelsu/manager/throne_tracker.c b/drivers/staging/kernelsu/manager/throne_tracker.c
+index 3480170b5..9eb634c29 100644
+--- a/drivers/staging/kernelsu/manager/throne_tracker.c
++++ b/drivers/staging/kernelsu/manager/throne_tracker.c
+@@ -25,6 +25,7 @@ struct uid_data {
+ 
+ static void crown_manager(const char *apk, struct list_head *uid_data)
+ {
++	ksu_dbg_crown++;
+ 	struct list_head *list = (struct list_head *)uid_data;
+ 	struct uid_data *np;
+ 
+@@ -409,6 +410,7 @@ static int throne_tracker_thread(void *data)
+ 
+ void track_throne(bool prune_only)
+ {
++	ksu_dbg_track++;
+ #ifndef CONFIG_KSU_THRONE_TRACKER_ALWAYS_THREADED
+ 	static void *label = &&first_run;
+ 	goto *label;
+-- 
+2.43.0
+

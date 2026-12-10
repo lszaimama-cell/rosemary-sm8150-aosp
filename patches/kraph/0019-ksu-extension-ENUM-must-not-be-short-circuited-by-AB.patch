@@ -1,0 +1,29 @@
+From ec06c43e3e5ab7528c3aa71faf2484599b067289 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 22:18:14 +0800
+Subject: [PATCH 19/29] ksu: extension ENUM must not be short-circuited by ABI
+ probe id
+
+---
+ drivers/staging/kernelsu/supercall/dispatch.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/staging/kernelsu/supercall/dispatch.c b/drivers/staging/kernelsu/supercall/dispatch.c
+index 51996bc87..f67ecac7f 100644
+--- a/drivers/staging/kernelsu/supercall/dispatch.c
++++ b/drivers/staging/kernelsu/supercall/dispatch.c
+@@ -729,8 +729,9 @@ static int dsh_do_extension(void __user *arg)
+ 	if (copy_from_user(&cmd, arg, sizeof(cmd)))
+ 		return -EFAULT;
+ 
+-	/* ABI probe */
+-	if (cmd.id == KSU_EXTENSION_ABI_PROBE_ID || cmd.op == KSU_EXTENSION_ABI) {
++	/* ABI probe: only op == ABI. ENUM also carries the probe id, so the
++	 * id must not be used to discriminate here. */
++	if (cmd.op == KSU_EXTENSION_ABI) {
+ 		cmd.api_version = KSU_EXTENSION_API_VERSION;
+ 		cmd.supported = KSU_FEATURE_FLAG_SUPPORTED;
+ 		cmd.value = sizeof(dsh_ext_table) / sizeof(dsh_ext_table[0]);
+-- 
+2.43.0
+

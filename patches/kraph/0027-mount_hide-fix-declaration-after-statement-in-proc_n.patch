@@ -1,0 +1,74 @@
+From 62d268f0ab92959c506873ac5dbbb234f95c48dc Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 09:36:52 +0800
+Subject: [PATCH 27/29] mount_hide: fix declaration-after-statement in
+ proc_namespace hooks
+
+---
+ fs/proc_namespace.c | 28 +++++++++++++---------------
+ 1 file changed, 13 insertions(+), 15 deletions(-)
+
+diff --git a/fs/proc_namespace.c b/fs/proc_namespace.c
+index c10df0675..865cc4fab 100644
+--- a/fs/proc_namespace.c
++++ b/fs/proc_namespace.c
+@@ -98,22 +98,23 @@ static void show_type(struct seq_file *m, struct super_block *sb)
+ 	}
+ }
+ 
+-static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
+-{
+ #ifdef CONFIG_KSU
+-	{
+-		extern bool dsh_mount_hidden(const struct vfsmount *mnt);
+-		if (dsh_mount_hidden(mnt))
+-			return SEQ_SKIP;
+-	}
++extern bool dsh_mount_hidden(const struct vfsmount *mnt);
+ #endif
+ 
++static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
++{
+ 	struct proc_mounts *p = m->private;
+ 	struct mount *r = real_mount(mnt);
+ 	struct path mnt_path = { .dentry = mnt->mnt_root, .mnt = mnt };
+ 	struct super_block *sb = mnt_path.dentry->d_sb;
+ 	int err;
+ 
++#ifdef CONFIG_KSU
++	if (dsh_mount_hidden(mnt))
++		return SEQ_SKIP;
++#endif
++
+ #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+ 	if (susfs_sus_mount(mnt, &p->root))
+ 		return SEQ_SKIP;
+@@ -149,20 +150,17 @@ static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
+ 
+ static int show_mountinfo(struct seq_file *m, struct vfsmount *mnt)
+ {
+-#ifdef CONFIG_KSU
+-	{
+-		extern bool dsh_mount_hidden(const struct vfsmount *mnt);
+-		if (dsh_mount_hidden(mnt))
+-			return SEQ_SKIP;
+-	}
+-#endif
+-
+ 	struct proc_mounts *p = m->private;
+ 	struct mount *r = real_mount(mnt);
+ 	struct super_block *sb = mnt->mnt_sb;
+ 	struct path mnt_path = { .dentry = mnt->mnt_root, .mnt = mnt };
+ 	int err;
+ 
++#ifdef CONFIG_KSU
++	if (dsh_mount_hidden(mnt))
++		return 0;
++#endif
++
+ #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT_MNT_ID_REORDER
+ 	int out_mnt_id = 0, out_parent_mnt_id = 0;
+ 	int status = 1;
+-- 
+2.43.0
+

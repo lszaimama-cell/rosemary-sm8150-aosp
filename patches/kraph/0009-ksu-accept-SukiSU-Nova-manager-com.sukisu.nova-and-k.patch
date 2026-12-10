@@ -1,0 +1,82 @@
+From db5d00616a1e4de0e89f3ab4dcc3e62206f364f2 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 22:52:07 +0800
+Subject: [PATCH 09/29] ksu: accept SukiSU Nova manager (com.sukisu.nova) and
+ known manager packages
+
+---
+ drivers/staging/kernelsu/Makefile                   |  2 +-
+ drivers/staging/kernelsu/manager/apk_sign.c         |  7 +++++++
+ drivers/staging/kernelsu/manager/manager_identity.h | 11 +++++++++++
+ drivers/staging/kernelsu/manager/throne_tracker.c   |  2 +-
+ 4 files changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/staging/kernelsu/Makefile b/drivers/staging/kernelsu/Makefile
+index 16e8e57b4..0ef5ebcfd 100644
+--- a/drivers/staging/kernelsu/Makefile
++++ b/drivers/staging/kernelsu/Makefile
+@@ -10,7 +10,7 @@ MDIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+ 
+ CFLAGS_ksu.o += -DKSU_VERSION=32680
+ 
+-KSU_PACKAGE_NAME := me.weishu.kernelsu
++KSU_PACKAGE_NAME := com.sukisu.nova
+ KSU_EXPECTED_SIZE := 0x033b
+ KSU_EXPECTED_HASH := c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6
+ 
+diff --git a/drivers/staging/kernelsu/manager/apk_sign.c b/drivers/staging/kernelsu/manager/apk_sign.c
+index 415e7d828..1b2e2ee09 100644
+--- a/drivers/staging/kernelsu/manager/apk_sign.c
++++ b/drivers/staging/kernelsu/manager/apk_sign.c
+@@ -319,8 +319,15 @@ int get_pkg_from_apk_dir_path(char *pkg, const char *path)
+ 
+ bool is_manager_apk(char *path)
+ {
++	char pkg[KSU_MAX_PACKAGE_NAME];
++
+ 	if (check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH))
+ 		return true;
+ 
++	/* accept known manager packages even if the APK signature differs
++	 * (SukiSU Nova / KernelSU / KowSU builds are signed with their own keys) */
++	if (get_pkg_from_apk_dir_path(pkg, path) == 0 && ksu_is_manager_pkg(pkg))
++		return true;
++
+ 	return false;
+ }
+diff --git a/drivers/staging/kernelsu/manager/manager_identity.h b/drivers/staging/kernelsu/manager/manager_identity.h
+index 0891a6a6f..142bac873 100644
+--- a/drivers/staging/kernelsu/manager/manager_identity.h
++++ b/drivers/staging/kernelsu/manager/manager_identity.h
+@@ -38,4 +38,15 @@ static inline void ksu_invalidate_manager_uid()
+ 	ksu_manager_appid = KSU_INVALID_APPID;
+ }
+ 
++/* Extra manager apps accepted regardless of APK signature.
++ * SukiSU Nova (com.sukisu.*), KernelSU official, KowSU. */
++static inline bool ksu_is_manager_pkg(const char *pkg)
++{
++	if (!pkg || !*pkg)
++		return false;
++	return !strncmp(pkg, "com.sukisu", 10) ||
++	       !strncmp(pkg, "me.weishu.kernelsu", 18) ||
++	       !strncmp(pkg, "com.kowx712.supermanager", 24);
++}
++
+ #endif
+diff --git a/drivers/staging/kernelsu/manager/throne_tracker.c b/drivers/staging/kernelsu/manager/throne_tracker.c
+index d0604fecf..3480170b5 100644
+--- a/drivers/staging/kernelsu/manager/throne_tracker.c
++++ b/drivers/staging/kernelsu/manager/throne_tracker.c
+@@ -13,7 +13,7 @@ static char cached_manager_apk_path[DATA_PATH_LEN];
+ 	!strncmp(tgt, name, sizeof(name));		\
+ })
+ #define is_kowsu_apk(tgt) extra_manager_apk(tgt, "com.kowx712.supermanager")
+-#define test_extra_pkgs(tgt) is_kowsu_apk(tgt)
++#define test_extra_pkgs(tgt) (is_kowsu_apk(tgt) || ksu_is_manager_pkg(tgt))
+ 
+ #define SYSTEM_PACKAGES_LIST_PATH "/data/system/packages.list"
+ 
+-- 
+2.43.0
+

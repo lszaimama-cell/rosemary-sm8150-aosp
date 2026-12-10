@@ -1,0 +1,256 @@
+From 318aff3d1f17c5644f59b6786cc9029f7906b070 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 08:21:10 +0800
+Subject: [PATCH 25/29] avc_spoof: hook slow_avc_audit in avc.c instead of
+ kprobes; revert MODULES/KPROBES (bootloop fix)
+
+---
+ arch/arm64/configs/raphael_defconfig          |   5 -
+ .../staging/kernelsu/feature/dsh_avc_spoof.c  | 129 +++---------------
+ drivers/staging/kernelsu/runtime/ksud.c       |   4 +-
+ security/selinux/avc.c                        |   8 ++
+ 4 files changed, 32 insertions(+), 114 deletions(-)
+
+diff --git a/arch/arm64/configs/raphael_defconfig b/arch/arm64/configs/raphael_defconfig
+index f04542946..fb997a230 100644
+--- a/arch/arm64/configs/raphael_defconfig
++++ b/arch/arm64/configs/raphael_defconfig
+@@ -493,7 +493,6 @@ CONFIG_DRM=y
+ CONFIG_DRM_MSM_KCAL_CTRL=y
+ CONFIG_DRM_SDE_RSC=y
+ CONFIG_BACKLIGHT_LCD_SUPPORT=y
+-CONFIG_BACKLIGHT_CLASS_DEVICE=y
+ # CONFIG_LCD_CLASS_DEVICE is not set
+ # CONFIG_BACKLIGHT_GENERIC is not set
+ CONFIG_SOUND=y
+@@ -761,7 +760,3 @@ CONFIG_KSU_SUSFS_SUS_MEMFD=y
+ CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+ CONFIG_KSU_SUSFS_ENABLE_LOG=y
+ 
+-# needed for KPROBES (AVC spoof)
+-CONFIG_MODULES=y
+-CONFIG_MODULE_UNLOAD=y
+-CONFIG_KPROBES=y
+diff --git a/drivers/staging/kernelsu/feature/dsh_avc_spoof.c b/drivers/staging/kernelsu/feature/dsh_avc_spoof.c
+index a5a760a18..8cc1e7e8a 100644
+--- a/drivers/staging/kernelsu/feature/dsh_avc_spoof.c
++++ b/drivers/staging/kernelsu/feature/dsh_avc_spoof.c
+@@ -1,124 +1,51 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-/* DSH: AVC log spoofing (port of SukiSU Nova avc_spoof, GPL-2.0). */
++/* DSH: AVC log spoofing without kprobes (hook in security/selinux/avc.c). */
+ 
+-#include <linux/atomic.h>
+ #include <linux/kernel.h>
+ #include <linux/security.h>
+ #include <linux/string.h>
+-#include <linux/version.h>
+-
+-#ifdef CONFIG_KPROBES
+-#include <linux/kprobes.h>
+-#endif
+ 
+ static u32 dsh_su_sid;
+ static u32 dsh_ksu_sid;
+ static u32 dsh_priv_app_sid;
+-static atomic_t dsh_avc_disable = ATOMIC_INIT(1);
++static bool dsh_sids_ok;
+ static bool dsh_avc_enabled = true;
+-static bool dsh_avc_boot_done;
+-
+-#ifdef CONFIG_KPROBES
+-static struct kprobe *dsh_avc_kp;
+ 
+-static int dsh_slow_avc_audit_pre(struct kprobe *p, struct pt_regs *regs)
++/* Called from slow_avc_audit(): returns the SID to log. */
++u32 dsh_avc_spoof_tsid(u32 tsid)
+ {
+-	u32 *tsid;
+-
+-	if (atomic_read(&dsh_avc_disable))
+-		return 0;
+-
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+-	tsid = (u32 *)&PT_REGS_PARM2(regs);
+-#else
+-	tsid = (u32 *)(unsigned long)regs->regs[2];
+-#endif
+-
+-	if (!tsid)
+-		return 0;
+-
+-	if (*tsid == dsh_su_sid || *tsid == dsh_ksu_sid) {
+-		pr_info_ratelimited("avc_spoof: tsid %u -> %u\n", *tsid,
+-				    dsh_priv_app_sid);
+-		*tsid = dsh_priv_app_sid;
+-	}
+-	return 0;
++	if (!dsh_avc_enabled || !dsh_sids_ok)
++		return tsid;
++	if (tsid == dsh_su_sid || tsid == dsh_ksu_sid)
++		return dsh_priv_app_sid;
++	return tsid;
+ }
+-#endif
+ 
+-static int dsh_avc_get_sids(void)
++void dsh_avc_resolve_sids(void)
+ {
+ 	int ret;
+ 
+ 	ret = security_secctx_to_secid("u:r:su:s0", strlen("u:r:su:s0"),
+ 				       &dsh_su_sid);
+-	if (ret) {
+-		pr_info("avc_spoof: su SID not found (%d)\n", ret);
+-		return ret;
+-	}
+-
++	if (ret)
++		goto out_fail;
+ 	ret = security_secctx_to_secid("u:r:ksu:s0", strlen("u:r:ksu:s0"),
+ 				       &dsh_ksu_sid);
+-	if (ret) {
+-		pr_info("avc_spoof: ksu SID not found (%d)\n", ret);
+-		return ret;
+-	}
+-
++	if (ret)
++		goto out_fail;
+ 	ret = security_secctx_to_secid("u:r:priv_app:s0:c512,c768",
+ 				       strlen("u:r:priv_app:s0:c512,c768"),
+ 				       &dsh_priv_app_sid);
+-	if (ret) {
+-		pr_info("avc_spoof: priv_app SID not found (%d)\n", ret);
+-		return ret;
+-	}
++	if (ret)
++		goto out_fail;
+ 
++	dsh_sids_ok = true;
+ 	pr_info("avc_spoof: sids su=%u ksu=%u priv_app=%u\n", dsh_su_sid,
+ 		dsh_ksu_sid, dsh_priv_app_sid);
+-	return 0;
+-}
++	return;
+ 
+-static void dsh_avc_spoof_enable(void)
+-{
+-#ifdef CONFIG_KPROBES
+-	if (dsh_avc_get_sids())
+-		return;
+-
+-	if (!dsh_avc_kp) {
+-		struct kprobe *kp = kzalloc(sizeof(*kp), GFP_KERNEL);
+-		int ret;
+-
+-		if (!kp)
+-			return;
+-		kp->symbol_name = "slow_avc_audit";
+-		kp->pre_handler = dsh_slow_avc_audit_pre;
+-		ret = register_kprobe(kp);
+-		pr_info("avc_spoof: register kprobe ret=%d\n", ret);
+-		if (ret) {
+-			kfree(kp);
+-			atomic_set(&dsh_avc_disable, 1);
+-			return;
+-		}
+-		dsh_avc_kp = kp;
+-	}
+-	atomic_set(&dsh_avc_disable, 0);
+-	pr_info("avc_spoof: enabled\n");
+-#else
+-	pr_warn("avc_spoof: CONFIG_KPROBES disabled\n");
+-#endif
+-}
+-
+-static void dsh_avc_spoof_disable(void)
+-{
+-#ifdef CONFIG_KPROBES
+-	if (dsh_avc_kp) {
+-		unregister_kprobe(dsh_avc_kp);
+-		synchronize_rcu();
+-		kfree(dsh_avc_kp);
+-		dsh_avc_kp = NULL;
+-	}
+-#endif
+-	atomic_set(&dsh_avc_disable, 1);
+-	pr_info("avc_spoof: disabled\n");
++out_fail:
++	pr_info("avc_spoof: sid resolution failed (%d)\n", ret);
+ }
+ 
+ static int dsh_avc_feature_get(u64 *value)
+@@ -129,13 +56,8 @@ static int dsh_avc_feature_get(u64 *value)
+ 
+ static int dsh_avc_feature_set(u64 value)
+ {
+-	bool enable = value != 0;
+-
+-	dsh_avc_enabled = enable;
+-	if (enable)
+-		dsh_avc_spoof_enable();
+-	else
+-		dsh_avc_spoof_disable();
++	dsh_avc_enabled = value != 0;
++	pr_info("avc_spoof: set to %d\n", dsh_avc_enabled);
+ 	return 0;
+ }
+ 
+@@ -154,10 +76,3 @@ void __init dsh_avc_spoof_init(void)
+ 	if (!dsh_avc_registered)
+ 		pr_err("avc_spoof: register feature failed\n");
+ }
+-
+-void dsh_avc_spoof_late_init(void)
+-{
+-	dsh_avc_boot_done = true;
+-	if (dsh_avc_enabled)
+-		dsh_avc_spoof_enable();
+-}
+diff --git a/drivers/staging/kernelsu/runtime/ksud.c b/drivers/staging/kernelsu/runtime/ksud.c
+index a7301aa3f..0d56714e6 100644
+--- a/drivers/staging/kernelsu/runtime/ksud.c
++++ b/drivers/staging/kernelsu/runtime/ksud.c
+@@ -88,11 +88,11 @@ void on_module_mounted(void)
+ 	ksu_module_mounted = true;
+ }
+ 
+-extern void dsh_avc_spoof_late_init(void);
++extern void dsh_avc_resolve_sids(void);
+ 
+ void on_boot_completed(void)
+ {
+-	dsh_avc_spoof_late_init();
++	dsh_avc_resolve_sids();
+ 
+ 	ksu_boot_completed = true;
+ 	pr_info("on_boot_completed!\n");
+diff --git a/security/selinux/avc.c b/security/selinux/avc.c
+index 1b8f957c2..c45b15982 100644
+--- a/security/selinux/avc.c
++++ b/security/selinux/avc.c
+@@ -762,6 +762,10 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
+ }
+ 
+ /* This is the slow part of avc audit with big stack footprint */
++#ifdef CONFIG_KSU
++extern u32 dsh_avc_spoof_tsid(u32 tsid);
++#endif
++
+ noinline int slow_avc_audit(struct selinux_state *state,
+ 			    u32 ssid, u32 tsid, u16 tclass,
+ 			    u32 requested, u32 audited, u32 denied, int result,
+@@ -771,6 +775,10 @@ noinline int slow_avc_audit(struct selinux_state *state,
+ 	struct common_audit_data stack_data;
+ 	struct selinux_audit_data sad;
+ 
++#ifdef CONFIG_KSU
++	tsid = dsh_avc_spoof_tsid(tsid);
++#endif
++
+ 	if (!a) {
+ 		a = &stack_data;
+ 		a->type = LSM_AUDIT_DATA_NONE;
+-- 
+2.43.0
+

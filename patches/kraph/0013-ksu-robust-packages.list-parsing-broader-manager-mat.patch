@@ -1,0 +1,165 @@
+From 9da35434f76fcba9a632b39fcfbed2f729e04df9 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:08:53 +0800
+Subject: [PATCH 13/29] ksu: robust packages.list parsing + broader manager
+ matching (Rosemary v7)
+
+---
+ drivers/staging/kernelsu/ksu.c                |  5 +-
+ .../kernelsu/manager/manager_identity.h       | 13 +++-
+ .../staging/kernelsu/manager/throne_tracker.c | 77 +++++++++----------
+ 3 files changed, 51 insertions(+), 44 deletions(-)
+
+diff --git a/drivers/staging/kernelsu/ksu.c b/drivers/staging/kernelsu/ksu.c
+index 9693a4091..c41a28719 100644
+--- a/drivers/staging/kernelsu/ksu.c
++++ b/drivers/staging/kernelsu/ksu.c
+@@ -25,6 +25,7 @@
+ #include <linux/seq_file.h>
+ unsigned long ksu_dbg_setresuid, ksu_dbg_fd_install, ksu_dbg_reboot_magic, ksu_dbg_ioctl;
+ unsigned long ksu_dbg_rename, ksu_dbg_track, ksu_dbg_crown;
++unsigned long ksu_dbg_plines, ksu_dbg_pmatch;
+ /* ---- end DSH ---- */
+ 
+ // selinux includes
+@@ -374,9 +375,9 @@ static int ksu_dbg_uts_fn(void *arg)
+ 
+ 	for (i = 0; i < 240; i++) {
+ 		snprintf(buf, sizeof(buf),
+-			 "#1 KSU m=%d su=%lu fd=%lu rb=%lu rn=%lu tr=%lu cr=%lu",
++			 "#1 KSU m=%d su=%lu fd=%lu cr=%lu p=%lu mt=%lu",
+ 			 ksu_manager_appid, ksu_dbg_setresuid, ksu_dbg_fd_install,
+-			 ksu_dbg_reboot_magic, ksu_dbg_rename, ksu_dbg_track, ksu_dbg_crown);
++			 ksu_dbg_crown, ksu_dbg_plines, ksu_dbg_pmatch);
+ 		strscpy(init_uts_ns.name.version, buf, sizeof(init_uts_ns.name.version));
+ 		msleep(i < 60 ? 3000 : 15000);
+ 	}
+diff --git a/drivers/staging/kernelsu/manager/manager_identity.h b/drivers/staging/kernelsu/manager/manager_identity.h
+index 142bac873..dce1da42d 100644
+--- a/drivers/staging/kernelsu/manager/manager_identity.h
++++ b/drivers/staging/kernelsu/manager/manager_identity.h
+@@ -44,9 +44,16 @@ static inline bool ksu_is_manager_pkg(const char *pkg)
+ {
+ 	if (!pkg || !*pkg)
+ 		return false;
+-	return !strncmp(pkg, "com.sukisu", 10) ||
+-	       !strncmp(pkg, "me.weishu.kernelsu", 18) ||
+-	       !strncmp(pkg, "com.kowx712.supermanager", 24);
++	if (!strncmp(pkg, "com.sukisu", 10) ||
++	    !strncmp(pkg, "me.weishu.kernelsu", 18) ||
++	    !strncmp(pkg, "com.kowx712.supermanager", 24))
++		return true;
++
++	/* fallback: any package whose name mentions the usual manager names */
++	if (strstr(pkg, "sukisu") || strstr(pkg, "kernelsu"))
++		return true;
++
++	return false;
+ }
+ 
+ #endif
+diff --git a/drivers/staging/kernelsu/manager/throne_tracker.c b/drivers/staging/kernelsu/manager/throne_tracker.c
+index 9eb634c29..00d890d44 100644
+--- a/drivers/staging/kernelsu/manager/throne_tracker.c
++++ b/drivers/staging/kernelsu/manager/throne_tracker.c
+@@ -251,52 +251,50 @@ static void throne_tracker_fn(bool prune_only)
+ 	struct list_head uid_list;
+ 	INIT_LIST_HEAD(&uid_list);
+ 
+-	char chr = 0;
+ 	loff_t pos = 0;
+-	loff_t line_start = 0;
+-	char buf[KSU_MAX_PACKAGE_NAME];
++	char *blob = kvmalloc(96 * 1024, GFP_KERNEL);
++	if (!blob) {
++		filp_close(fp, 0);
++		return;
++	}
++	ssize_t total = 0;
+ 	for (;;) {
+-		ssize_t count = kernel_read(fp, &chr, sizeof(chr), &pos);
+-		if (count != sizeof(chr))
+-			break;
+-		if (chr != '\n')
+-			continue;
+-
+-		count = kernel_read(fp, buf, sizeof(buf) - 1, &line_start);
+-		if (count <= 0) {
++		ssize_t n = kernel_read(fp, blob + total, 96 * 1024 - 1 - total, &pos);
++		if (n <= 0)
+ 			break;
+-		}
+-		buf[count] = '\0';
+-
+-		struct uid_data *data = kzalloc(sizeof(struct uid_data), GFP_KERNEL);
+-		if (!data) {
+-			filp_close(fp, 0);
+-			goto out;
+-		}
+-
+-		char *tmp = buf;
+-		const char *delim = " ";
+-		char *package = strsep(&tmp, delim);
+-		char *uid = strsep(&tmp, delim);
+-		if (!uid || !package) {
+-			kfree(data);
+-			pr_err("update_uid: package or uid is NULL!\n");
++		total += n;
++		if (total >= 96 * 1024 - 1)
+ 			break;
+-		}
++	}
++	blob[total] = '\0';
++	filp_close(fp, 0);
+ 
+-		u32 res;
+-		if (kstrtou32(uid, 10, &res)) {
+-			kfree(data);
+-			pr_err("update_uid: uid parse err\n");
+-			break;
++	/* DSH: robust line parser (the seek-based one skipped lines) */
++	{
++		char *cur = blob, *line;
++		while ((line = strsep(&cur, "\n")) != NULL) {
++			char *tmp = line, *package, *uid;
++			u32 res;
++			struct uid_data *data;
++
++			if (!*line)
++				continue;
++			package = strsep(&tmp, " ");
++			uid = strsep(&tmp, " ");
++			if (!package || !uid)
++				continue;
++			if (kstrtou32(uid, 10, &res))
++				continue;
++			ksu_dbg_plines++;
++			data = kzalloc(sizeof(*data), GFP_KERNEL);
++			if (!data)
++				break;
++			data->uid = res;
++			strscpy(data->package, package, sizeof(data->package));
++			list_add_tail(&data->list, &uid_list);
+ 		}
+-		data->uid = res;
+-		strscpy(data->package, package, sizeof(data->package));
+-		list_add_tail(&data->list, &uid_list);
+-		// reset line start
+-		line_start = pos;
+ 	}
+-	filp_close(fp, 0);
++	kvfree(blob);
+ 
+ 	// now update uid list
+ 	struct uid_data *np;
+@@ -311,6 +309,7 @@ static void throne_tracker_fn(bool prune_only)
+ 	list_for_each_entry (np, &uid_list, list) {
+ 		if (test_extra_pkgs(np->package) || strcmp(np->package, KSU_PACKAGE_NAME) == 0) {
+ 			manager_package_uid = np->uid;
++			ksu_dbg_pmatch++;
+ 			break;
+ 		}
+ 	}
+-- 
+2.43.0
+

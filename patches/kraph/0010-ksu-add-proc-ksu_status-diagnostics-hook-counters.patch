@@ -1,0 +1,107 @@
+From 1f2cd1d65ed4c957e8c57ead821dd274ae0f04de Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 23:32:12 +0800
+Subject: [PATCH 10/29] ksu: add /proc/ksu_status diagnostics + hook counters
+
+---
+ drivers/staging/kernelsu/hook/setuid_hook.c   |  2 +
+ drivers/staging/kernelsu/ksu.c                | 44 +++++++++++++++++++
+ .../staging/kernelsu/supercall/supercall.c    |  3 ++
+ 3 files changed, 49 insertions(+)
+
+diff --git a/drivers/staging/kernelsu/hook/setuid_hook.c b/drivers/staging/kernelsu/hook/setuid_hook.c
+index 925798048..6f2b70fb9 100644
+--- a/drivers/staging/kernelsu/hook/setuid_hook.c
++++ b/drivers/staging/kernelsu/hook/setuid_hook.c
+@@ -3,6 +3,8 @@ static __always_inline void ksu_handle_setresuid_cred(struct cred *new, const st
+ 	if (!new || !old)
+ 		return;
+ 
++	ksu_dbg_setresuid++;
++
+ 	uid_t new_uid = ksu_get_uid_t(new->uid);
+ 	uid_t old_uid = ksu_get_uid_t(old->uid);
+ 
+diff --git a/drivers/staging/kernelsu/ksu.c b/drivers/staging/kernelsu/ksu.c
+index c4c812038..130788c9c 100644
+--- a/drivers/staging/kernelsu/ksu.c
++++ b/drivers/staging/kernelsu/ksu.c
+@@ -20,6 +20,12 @@
+ 
+ #include "kernel_includes.h"
+ 
++/* ---- DSH debug counters ---- */
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++unsigned long ksu_dbg_setresuid, ksu_dbg_fd_install, ksu_dbg_reboot_magic, ksu_dbg_ioctl;
++/* ---- end DSH ---- */
++
+ // selinux includes
+ #include "avc_ss.h"
+ #include "objsec.h"
+@@ -354,3 +360,41 @@ module_exit(kernelsu_lkm_exit);
+ MODULE_LICENSE("GPL");
+ MODULE_AUTHOR("weishu");
+ MODULE_DESCRIPTION("Android KernelSU");
++
++/* ---- DSH debug: /proc/ksu_status ---- */
++
++static int ksu_status_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "dsh_status=1\n");
++	seq_printf(m, "version=%d\n", KERNEL_SU_VERSION);
++	seq_printf(m, "uapi=%d\n", KERNEL_SU_UAPI_VERSION);
++	seq_printf(m, "package=%s\n", KSU_PACKAGE_NAME);
++	seq_printf(m, "manager_appid=%d\n", ksu_manager_appid);
++	seq_printf(m, "is_manager=self:%d\n", is_manager() ? 1 : 0);
++	seq_printf(m, "setresuid_hits=%lu\n", ksu_dbg_setresuid);
++	seq_printf(m, "fd_install_hits=%lu\n", ksu_dbg_fd_install);
++	seq_printf(m, "reboot_magic_hits=%lu\n", ksu_dbg_reboot_magic);
++	seq_printf(m, "ioctl_hits=%lu\n", ksu_dbg_ioctl);
++	return 0;
++}
++
++static int ksu_status_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, ksu_status_show, NULL);
++}
++
++static const struct file_operations ksu_status_fops = {
++	.open = ksu_status_open,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static int __init ksu_status_proc_init(void)
++{
++	proc_create("ksu_status", 0444, NULL, &ksu_status_fops);
++	pr_info("ksu_status node created\n");
++	return 0;
++}
++late_initcall(ksu_status_proc_init);
++/* ---- end DSH debug ---- */
+diff --git a/drivers/staging/kernelsu/supercall/supercall.c b/drivers/staging/kernelsu/supercall/supercall.c
+index 59ec582f5..482a62f6d 100644
+--- a/drivers/staging/kernelsu/supercall/supercall.c
++++ b/drivers/staging/kernelsu/supercall/supercall.c
+@@ -55,6 +55,7 @@ static int ksu_install_fd_with_permissions(unsigned int fd_flags, unsigned long
+ 	}
+ 
+ 	fd_install(fd, filp);
++	ksu_dbg_fd_install++;
+ 	pr_info("ksu fd installed: %d for pid %d\n", fd, current->pid);
+ 	return fd;
+ }
+@@ -83,6 +84,8 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user
+ 	if (magic1 != KSU_INSTALL_MAGIC1)
+ 		return 0;
+ 
++	ksu_dbg_reboot_magic++;
++
+ 	// when ternary on fmt?
+ 	// cold syscall, we can splurge xD
+ 	if (magic2 == KSU_INSTALL_MAGIC2)
+-- 
+2.43.0
+

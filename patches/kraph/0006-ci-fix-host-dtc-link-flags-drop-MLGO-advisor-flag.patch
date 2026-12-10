@@ -1,0 +1,32 @@
+From 36621f0ee7ce556d4d802729f987993d3a1da157 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:36:54 +0800
+Subject: [PATCH 06/29] ci: fix host dtc link flags, drop MLGO advisor flag
+
+---
+ .github/workflows/build.yml | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 4398a32b5..92e356271 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -41,6 +41,15 @@ jobs:
+           ld.lld --version
+           llvm-ar --version | head -1
+ 
++      - name: Patch build quirks
++        run: |
++          # host dtc: tree uses HOSTLDLIBS_* but Makefile.host reads HOSTLOADLIBES_*
++          sed -i 's/HOSTLDLIBS_dtc/HOSTLOADLIBES_dtc/' scripts/dtc/Makefile
++          # drop MLGO regalloc advisor (needs an embedded model, errors out otherwise)
++          sed -i '/regalloc-enable-advisor/d' Makefile
++          grep -n "HOSTLOADLIBES_dtc" scripts/dtc/Makefile
++          grep -c "hot-cold-split" Makefile
++
+       - name: Compiler probe
+         run: |
+           set -x
+-- 
+2.43.0
+

@@ -1,0 +1,116 @@
+From b042df2655daa44f248db5134f44f2b1812b2bcb Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 00:15:57 +0800
+Subject: [PATCH 20/29] susfs: implement reboot-magic
+ show_version/variant/features ABI for ksud probe
+
+---
+ .../staging/kernelsu/supercall/supercall.c    |  7 +++
+ fs/susfs_prctl.c                              | 55 +++++++++++++++++++
+ include/linux/susfs.h                         |  2 +
+ 3 files changed, 64 insertions(+)
+
+diff --git a/drivers/staging/kernelsu/supercall/supercall.c b/drivers/staging/kernelsu/supercall/supercall.c
+index 482a62f6d..705debdee 100644
+--- a/drivers/staging/kernelsu/supercall/supercall.c
++++ b/drivers/staging/kernelsu/supercall/supercall.c
+@@ -109,6 +109,13 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user
+ 		return 0;
+ 	}
+ 
++#ifdef CONFIG_KSU_SUSFS
++	if ((unsigned int)magic2 == 0xFAFAFAFAu) {
++		susfs_handle_sys_reboot(cmd, arg4);
++		return 0;
++	}
++#endif
++
+ 	toolkit_handle_sys_reboot(magic1, magic2, cmd, arg);
+ 	return 0;
+ }
+diff --git a/fs/susfs_prctl.c b/fs/susfs_prctl.c
+index 5a21fac67..aa7699814 100644
+--- a/fs/susfs_prctl.c
++++ b/fs/susfs_prctl.c
+@@ -3,6 +3,8 @@
+ #include <linux/fs.h>
+ #include <linux/list.h>
+ #include <linux/printk.h>
++#include <linux/slab.h>
++#include <linux/string.h>
+ #include <linux/sched.h>
+ #include <linux/uaccess.h>
+ #include <linux/namei.h>
+@@ -227,3 +229,56 @@ int susfs_handle_prctl(int option, unsigned long arg2, unsigned long arg3,
+ 	}
+ 	return 0;
+ }
++
++/* ---- DSH: SuSFS syscall ABI used by SukiSU Nova ksud (reboot magic) ---- */
++#define DSH_SUSFS_MAGIC      0xFAFAFAFAu
++#define DSH_CMD_SHOW_VERSION 0x000555E1u
++#define DSH_CMD_SHOW_FEATURES 0x000555E2u
++#define DSH_CMD_SHOW_VARIANT 0x000555E3u
++
++struct dsh_susfs_str16 {
++	char buf[16];
++	int err;
++};
++
++int susfs_handle_sys_reboot(unsigned int cmd, void __user *arg)
++{
++	struct dsh_susfs_str16 out;
++
++	if (!arg)
++		return -EINVAL;
++
++	switch (cmd) {
++	case DSH_CMD_SHOW_VERSION:
++		memset(&out, 0, sizeof(out));
++		strscpy(out.buf, "v1.5.0", sizeof(out.buf));
++		out.err = 0;
++		return copy_to_user(arg, &out, sizeof(out)) ? -EFAULT : 0;
++
++	case DSH_CMD_SHOW_VARIANT:
++		memset(&out, 0, sizeof(out));
++		strscpy(out.buf, "non-gki", sizeof(out.buf));
++		out.err = 0;
++		return copy_to_user(arg, &out, sizeof(out)) ? -EFAULT : 0;
++
++	case DSH_CMD_SHOW_FEATURES: {
++		char *buf = kzalloc(8192 + sizeof(int), GFP_KERNEL);
++		int err = 0;
++		int ret;
++
++		if (!buf)
++			return -ENOMEM;
++		strscpy(buf,
++			"CONFIG_KSU_SUSFS_SUS_PATH,CONFIG_KSU_SUSFS_SUS_MOUNT,"
++			"CONFIG_KSU_SUSFS_SUS_KSTAT,CONFIG_KSU_SUSFS_SUS_MAPS,"
++			"CONFIG_KSU_SUSFS_SUS_MEMFD,CONFIG_KSU_SUSFS_SPOOF_UNAME",
++			8192);
++		memcpy(buf + 8192, &err, sizeof(err));
++		ret = copy_to_user(arg, buf, 8192 + sizeof(int)) ? -EFAULT : 0;
++		kfree(buf);
++		return ret;
++	}
++	default:
++		return -EOPNOTSUPP;
++	}
++}
+diff --git a/include/linux/susfs.h b/include/linux/susfs.h
+index 1c2b3fb18..12f3d1992 100644
+--- a/include/linux/susfs.h
++++ b/include/linux/susfs.h
+@@ -213,6 +213,8 @@ void susfs_change_error_no_by_pathname(char* pathname, int* errno_to_be_changed,
+ 
+ void __init susfs_init(void);
+ 
++int susfs_handle_sys_reboot(unsigned int cmd, void __user *arg);
++
+ int susfs_handle_prctl(int option, unsigned long arg2, unsigned long arg3,
+ 		       unsigned long arg4, unsigned long arg5);
+ 
+-- 
+2.43.0
+

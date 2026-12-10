@@ -1,0 +1,142 @@
+From 9b20966a71fd2402b703cc7935f2f71b4be0dd1e Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:02:46 +0800
+Subject: [PATCH 01/29] ci: add GitHub Actions kernel build (SukiSU-Nova,
+ AnyKernel3)
+
+---
+ .github/workflows/build.yml | 122 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 122 insertions(+)
+ create mode 100644 .github/workflows/build.yml
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+new file mode 100644
+index 000000000..b73ea5bdf
+--- /dev/null
++++ b/.github/workflows/build.yml
+@@ -0,0 +1,122 @@
++name: Build Kernel
++
++on:
++  workflow_dispatch:
++    inputs:
++      lto:
++        description: "Enable clang LTO (ThinLTO)"
++        type: boolean
++        default: true
++
++permissions:
++  contents: write
++
++jobs:
++  build:
++    runs-on: ubuntu-22.04
++    steps:
++      - name: Checkout
++        uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++
++      - name: Free disk space
++        run: |
++          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
++            /opt/hostedtoolcache/CodeQL /usr/local/share/aspnet || true
++          df -h /
++
++      - name: Install build deps
++        run: |
++          sudo apt-get update -qq
++          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
++            zip unzip device-tree-compiler gcc-aarch64-linux-gnu \
++            clang-14 lld-14 llvm-14
++          clang --version
++          ld.lld --version
++
++      - name: Configure
++        run: |
++          set -euo pipefail
++          export PATH="/usr/lib/llvm-14/bin:$PATH"
++          export ARCH=arm64 SUBARCH=arm64
++          make O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
++            OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
++            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
++            raphael_defconfig
++          # make sure KernelSU / SukiSU feature set is on
++          ./scripts/config --file out/.config -e KSU -e KSU_FEATURE_SULOG \
++            -e KSU_FEATURE_ADBROOT -e KSU_LSM_SECURITY_HOOKS
++          if [ "${{ inputs.lto }}" = "false" ]; then
++            ./scripts/config --file out/.config -d LTO_CLANG
++          fi
++          make O=out ARCH=arm64 olddefconfig
++          grep -E "^CONFIG_(KSU|LTO_CLANG|SECURITY_SELINUX)=" out/.config | tee ksu-config.txt
++
++      - name: Build
++        run: |
++          set -euo pipefail
++          export PATH="/usr/lib/llvm-14/bin:$PATH"
++          export ARCH=arm64 SUBARCH=arm64
++          make O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
++            OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
++            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
++            -j"$(nproc)" Image.gz dtbo.img
++          ls -l out/arch/arm64/boot/Image.gz* out/arch/arm64/boot/dtbo.img
++
++      - name: Package AnyKernel3
++        run: |
++          set -euo pipefail
++          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git ak3
++          rm -rf ak3/.git ak3/README.md ak3/.github
++          cp out/arch/arm64/boot/Image.gz-dtb ak3/kernel
++          cat > ak3/anykernel.sh <<'EOF'
++### AnyKernel3 Ramdisk Mod Script
++properties() { '
++kernel.string=SukiSU-Nova Kernel for raphael
++do.devicecheck=1
++do.modules=0
++do.systemless=1
++do.cleanup=1
++do.cleanuponabort=0
++device.name1=raphael
++device.name2=
++device.name3=
++device.name4=
++device.name5=
++supported.versions=
++supported.patchlevels=
++'; } # end properties
++
++BLOCK=/dev/block/bootdevice/by-name/boot;
++IS_SLOT_DEVICE=0;
++RAMDISK_COMPRESSION=auto;
++PATCH_VBMETA_FLAG=auto;
++
++. tools/ak3-core.sh;
++
++dump_boot;
++write_boot;
++EOF
++          cd ak3
++          zip -r9 "../raphael-SukiSU-${GITHUB_RUN_NUMBER}.zip" . -x ".git/*"
++          cd ..
++          ls -l raphael-SukiSU-*.zip
++          echo "ZIP_NAME=raphael-SukiSU-${GITHUB_RUN_NUMBER}.zip" >> "$GITHUB_ENV"
++
++      - name: Upload artifact
++        uses: actions/upload-artifact@v4
++        with:
++          name: raphael-SukiSU-${{ github.run_number }}
++          path: raphael-SukiSU-*.zip
++          if-no-files-found: error
++
++      - name: Upload logs on failure
++        if: failure()
++        uses: actions/upload-artifact@v4
++        with:
++          name: build-logs-${{ github.run_number }}
++          path: |
++            out/*.log
++            ksu-config.txt
++          if-no-files-found: ignore
+-- 
+2.43.0
+

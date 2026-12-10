@@ -1,0 +1,143 @@
+From ebb6b66338e7e858373bfb5274607d502a51a40e Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:08:55 +0800
+Subject: [PATCH 02/29] ci: fix workflow yaml + add AnyKernel3 script
+
+---
+ .github/workflows/build.yml | 53 +++++++++----------------------------
+ ci/anykernel.sh             | 28 ++++++++++++++++++++
+ 2 files changed, 41 insertions(+), 40 deletions(-)
+ create mode 100644 ci/anykernel.sh
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index b73ea5bdf..0c358ecc8 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -4,9 +4,12 @@ on:
+   workflow_dispatch:
+     inputs:
+       lto:
+-        description: "Enable clang LTO (ThinLTO)"
++        description: "Enable clang ThinLTO"
+         type: boolean
+         default: true
++  push:
++    branches:
++      - zundamon-evo-public
+ 
+ permissions:
+   contents: write
+@@ -44,14 +47,12 @@ jobs:
+             OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
+             raphael_defconfig
+-          # make sure KernelSU / SukiSU feature set is on
+-          ./scripts/config --file out/.config -e KSU -e KSU_FEATURE_SULOG \
+-            -e KSU_FEATURE_ADBROOT -e KSU_LSM_SECURITY_HOOKS
++          ./scripts/config --file out/.config -e KSU -e KSU_LSM_SECURITY_HOOKS
+           if [ "${{ inputs.lto }}" = "false" ]; then
+             ./scripts/config --file out/.config -d LTO_CLANG
+           fi
+           make O=out ARCH=arm64 olddefconfig
+-          grep -E "^CONFIG_(KSU|LTO_CLANG|SECURITY_SELINUX)=" out/.config | tee ksu-config.txt
++          grep -E "^CONFIG_(KSU|LTO_CLANG|SECURITY_SELINUX|SHADOW_CALL_STACK)=" out/.config | tee ksu-config.txt
+ 
+       - name: Build
+         run: |
+@@ -70,39 +71,11 @@ jobs:
+           git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git ak3
+           rm -rf ak3/.git ak3/README.md ak3/.github
+           cp out/arch/arm64/boot/Image.gz-dtb ak3/kernel
+-          cat > ak3/anykernel.sh <<'EOF'
+-### AnyKernel3 Ramdisk Mod Script
+-properties() { '
+-kernel.string=SukiSU-Nova Kernel for raphael
+-do.devicecheck=1
+-do.modules=0
+-do.systemless=1
+-do.cleanup=1
+-do.cleanuponabort=0
+-device.name1=raphael
+-device.name2=
+-device.name3=
+-device.name4=
+-device.name5=
+-supported.versions=
+-supported.patchlevels=
+-'; } # end properties
+-
+-BLOCK=/dev/block/bootdevice/by-name/boot;
+-IS_SLOT_DEVICE=0;
+-RAMDISK_COMPRESSION=auto;
+-PATCH_VBMETA_FLAG=auto;
+-
+-. tools/ak3-core.sh;
+-
+-dump_boot;
+-write_boot;
+-EOF
+-          cd ak3
+-          zip -r9 "../raphael-SukiSU-${GITHUB_RUN_NUMBER}.zip" . -x ".git/*"
+-          cd ..
+-          ls -l raphael-SukiSU-*.zip
+-          echo "ZIP_NAME=raphael-SukiSU-${GITHUB_RUN_NUMBER}.zip" >> "$GITHUB_ENV"
++          cp ci/anykernel.sh ak3/anykernel.sh
++          ZIP="raphael-SukiSU-${GITHUB_RUN_NUMBER}.zip"
++          (cd ak3 && zip -r9 "../$ZIP" . -x ".git/*")
++          ls -l "$ZIP"
++          echo "ZIP_NAME=$ZIP" >> "$GITHUB_ENV"
+ 
+       - name: Upload artifact
+         uses: actions/upload-artifact@v4
+@@ -111,12 +84,12 @@ EOF
+           path: raphael-SukiSU-*.zip
+           if-no-files-found: error
+ 
+-      - name: Upload logs on failure
++      - name: Upload config + logs on failure
+         if: failure()
+         uses: actions/upload-artifact@v4
+         with:
+           name: build-logs-${{ github.run_number }}
+           path: |
+-            out/*.log
+             ksu-config.txt
++            out/**/*.log
+           if-no-files-found: ignore
+diff --git a/ci/anykernel.sh b/ci/anykernel.sh
+new file mode 100644
+index 000000000..2c59461a7
+--- /dev/null
++++ b/ci/anykernel.sh
+@@ -0,0 +1,28 @@
++### AnyKernel3 Ramdisk Mod Script
++## SukiSU / KernelSU kernel for Redmi K20 Pro (raphael)
++
++properties() { '
++kernel.string=SukiSU-Nova kernel for raphael
++do.devicecheck=1
++do.modules=0
++do.systemless=1
++do.cleanup=1
++do.cleanuponabort=0
++device.name1=raphael
++device.name2=
++device.name3=
++device.name4=
++device.name5=
++supported.versions=
++supported.patchlevels=
++'; } # end properties
++
++BLOCK=/dev/block/bootdevice/by-name/boot;
++IS_SLOT_DEVICE=0;
++RAMDISK_COMPRESSION=auto;
++PATCH_VBMETA_FLAG=auto;
++
++. tools/ak3-core.sh;
++
++dump_boot;
++write_boot;
+-- 
+2.43.0
+

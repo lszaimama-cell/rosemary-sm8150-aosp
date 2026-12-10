@@ -1,0 +1,22 @@
+From 3a9364d00d8e45d8b08759ebffe5995e5c904b62 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 00:04:05 +0800
+Subject: [PATCH 12/29] config: rename kernel to Rosemary
+
+---
+ arch/arm64/configs/raphael_defconfig | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/configs/raphael_defconfig b/arch/arm64/configs/raphael_defconfig
+index 9943b92f6..ad0fa5ae7 100644
+--- a/arch/arm64/configs/raphael_defconfig
++++ b/arch/arm64/configs/raphael_defconfig
+@@ -1,4 +1,4 @@
+-CONFIG_LOCALVERSION="-Zundamon-Evo"
++CONFIG_LOCALVERSION="-Rosemary"
+ # CONFIG_LOCALVERSION_AUTO is not set
+ # CONFIG_FHANDLE is not set
+ CONFIG_IRQ_SBALANCE=y
+-- 
+2.43.0
+

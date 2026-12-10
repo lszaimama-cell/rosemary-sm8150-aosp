@@ -1,0 +1,25 @@
+From fc6c3746f9a1578915e7a7ff3d7fdaa345176efb Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:29:06 +0800
+Subject: [PATCH 05/29] ci: install libyaml-dev for host dtc
+
+---
+ .github/workflows/build.yml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index bc953937d..4398a32b5 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -33,7 +33,7 @@ jobs:
+         run: |
+           sudo apt-get update -qq
+           sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
+-            zip unzip device-tree-compiler gcc-aarch64-linux-gnu \
++            zip unzip device-tree-compiler libyaml-dev pkg-config gcc-aarch64-linux-gnu \
+             clang-18 lld-18 llvm-18
+           echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+           export PATH="/usr/lib/llvm-18/bin:$PATH"
+-- 
+2.43.0
+

@@ -1,0 +1,180 @@
+From b8bbc0984637ee00f660243181c097aaa0f434db Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 00:34:22 +0800
+Subject: [PATCH 18/29] ksu: minimal extension subsystem advertising susfs
+ (manager page)
+
+---
+ .../staging/kernelsu/include/uapi/extension.h | 56 +++++++++++++
+ drivers/staging/kernelsu/ksu.c                |  1 +
+ drivers/staging/kernelsu/supercall/dispatch.c | 78 +++++++++++++++++++
+ 3 files changed, 135 insertions(+)
+ create mode 100644 drivers/staging/kernelsu/include/uapi/extension.h
+
+diff --git a/drivers/staging/kernelsu/include/uapi/extension.h b/drivers/staging/kernelsu/include/uapi/extension.h
+new file mode 100644
+index 000000000..f364e7f14
+--- /dev/null
++++ b/drivers/staging/kernelsu/include/uapi/extension.h
+@@ -0,0 +1,56 @@
++#ifndef __KSU_UAPI_EXTENSION_H
++#define __KSU_UAPI_EXTENSION_H
++
++#include <linux/ioctl.h>
++#include <linux/types.h>
++
++/* Operation discriminator for the unified KSU_IOCTL_EXTENSION. */
++#define KSU_EXTENSION_GET  1u
++#define KSU_EXTENSION_SET  2u
++#define KSU_EXTENSION_IO   3u
++#define KSU_EXTENSION_WIPE 4u
++#define KSU_EXTENSION_ABI  5u
++#define KSU_EXTENSION_ENUM 6u
++
++#define KSU_EXTENSION_API_VERSION   2u
++#define KSU_EXTENSION_ABI_PROBE_ID  0xFFFFFFFFu
++#define KSU_EXTENSION_NAME_LEN 32
++
++/* Extension ids, mirror of enum ksu_extension_id */
++enum ksu_extension_id {
++	KSU_EXTENSION_KPM = 0,
++	KSU_EXTENSION_CPU_SPOOF = 1,
++	KSU_EXTENSION_UMOUNT_PATHS = 2,
++	KSU_EXTENSION_DYNAMIC_MANAGER = 3,
++	KSU_EXTENSION_SUSFS = 4,
++	KSU_EXTENSION_VERSION_SPOOF = 5,
++	KSU_EXTENSION_MAX
++};
++
++#define KSU_EXTENSION_FLAG_STICKY   (1u << 1)
++#define KSU_EXTENSION_FLAG_PERSIST  (1u << 2)
++#define KSU_EXTENSION_FLAG_PER_UID  (1u << 3)
++#define KSU_EXTENSION_FLAG_REBOOT   (1u << 4)
++#define KSU_EXTENSION_FLAG_FORCED   (1u << 7)
++
++struct ksu_extension_cmd {
++	__u32 id;
++	__u32 op;
++	__u32 supported;
++	__u32 api_version;
++	__u64 value;
++	__u64 user_ptr;
++};
++
++struct ksu_extension_desc {
++	__u32 id;
++	__u32 caps;
++	__u32 min_api_version;
++	__u32 forced;
++	char name[KSU_EXTENSION_NAME_LEN];
++};
++
++#define KSU_IOCTL_EXTENSION \
++	_IOC(_IOC_READ | _IOC_WRITE, 'K', 300, sizeof(struct ksu_extension_cmd))
++
++#endif
+diff --git a/drivers/staging/kernelsu/ksu.c b/drivers/staging/kernelsu/ksu.c
+index 5f6fde1ac..e271780e2 100644
+--- a/drivers/staging/kernelsu/ksu.c
++++ b/drivers/staging/kernelsu/ksu.c
+@@ -44,6 +44,7 @@ unsigned long ksu_dbg_plines, ksu_dbg_pmatch;
+ #include "include/uapi/feature.h"
+ #include "include/uapi/selinux.h"
+ #include "include/uapi/supercall.h"
++#include "include/uapi/extension.h"
+ #include "include/uapi/sulog.h"
+ 
+ // includes
+diff --git a/drivers/staging/kernelsu/supercall/dispatch.c b/drivers/staging/kernelsu/supercall/dispatch.c
+index 84b88c26d..51996bc87 100644
+--- a/drivers/staging/kernelsu/supercall/dispatch.c
++++ b/drivers/staging/kernelsu/supercall/dispatch.c
+@@ -708,7 +708,85 @@ static int do_disable_escape_to_root(void __user *arg)
+ }
+ 
+ // IOCTL handlers mapping table
++
++/* ---- DSH: minimal extension subsystem (SUSFS only) ---- */
++#define KSU_EXT_DESC_NAME_SUSFS "susfs"
++
++static const struct {
++	__u32 id;
++	const char *name;
++	__u32 caps;
++} dsh_ext_table[] = {
++	{ KSU_EXTENSION_SUSFS, KSU_EXT_DESC_NAME_SUSFS,
++	  KSU_FEATURE_FLAG_SUPPORTED | KSU_EXTENSION_FLAG_STICKY },
++};
++
++static int dsh_do_extension(void __user *arg)
++{
++	struct ksu_extension_cmd cmd;
++	__u32 idx;
++
++	if (copy_from_user(&cmd, arg, sizeof(cmd)))
++		return -EFAULT;
++
++	/* ABI probe */
++	if (cmd.id == KSU_EXTENSION_ABI_PROBE_ID || cmd.op == KSU_EXTENSION_ABI) {
++		cmd.api_version = KSU_EXTENSION_API_VERSION;
++		cmd.supported = KSU_FEATURE_FLAG_SUPPORTED;
++		cmd.value = sizeof(dsh_ext_table) / sizeof(dsh_ext_table[0]);
++		if (copy_to_user(arg, &cmd, sizeof(cmd)))
++			return -EFAULT;
++		return 0;
++	}
++
++	switch (cmd.op) {
++	case KSU_EXTENSION_ENUM: {
++		struct ksu_extension_desc desc;
++
++		idx = (__u32)cmd.value;
++		if (idx >= sizeof(dsh_ext_table) / sizeof(dsh_ext_table[0]))
++			return -ENOENT;
++
++		memset(&desc, 0, sizeof(desc));
++		desc.id = dsh_ext_table[idx].id;
++		desc.caps = dsh_ext_table[idx].caps;
++		desc.min_api_version = 0;
++		strscpy(desc.name, dsh_ext_table[idx].name, sizeof(desc.name));
++
++		if (copy_to_user((void __user *)(unsigned long)cmd.user_ptr,
++				 &desc, sizeof(desc)))
++			return -EFAULT;
++		cmd.id = desc.id;
++		cmd.supported = desc.caps;
++		cmd.api_version = KSU_EXTENSION_API_VERSION;
++		if (copy_to_user(arg, &cmd, sizeof(cmd)))
++			return -EFAULT;
++		return 0;
++	}
++	case KSU_EXTENSION_GET:
++	case KSU_EXTENSION_SET:
++	case KSU_EXTENSION_WIPE:
++		if (cmd.id >= KSU_EXTENSION_MAX)
++			return -ENOENT;
++		if (cmd.id != KSU_EXTENSION_SUSFS)
++			return -ENOENT;
++		cmd.api_version = KSU_EXTENSION_API_VERSION;
++		cmd.supported = KSU_FEATURE_FLAG_SUPPORTED | KSU_EXTENSION_FLAG_STICKY;
++		if (cmd.op == KSU_EXTENSION_GET)
++			cmd.value = 0;
++		if (copy_to_user(arg, &cmd, sizeof(cmd)))
++			return -EFAULT;
++		return 0;
++	case KSU_EXTENSION_IO:
++		return -EOPNOTSUPP;
++	default:
++		return -EINVAL;
++	}
++}
++/* ---- end DSH extension ---- */
++
+ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
++	{ .cmd = KSU_IOCTL_EXTENSION, .name = "EXTENSION", .handler = dsh_do_extension, .perm_check = always_allow },
+ 	{ .cmd = KSU_IOCTL_GRANT_ROOT, .name = "GRANT_ROOT", .handler = do_grant_root, .perm_check = allowed_for_su },
+ 	{ .cmd = KSU_IOCTL_GET_INFO, .name = "GET_INFO", .handler = do_get_info, .perm_check = always_allow },
+ 	{ .cmd = KSU_IOCTL_GET_INFO_LEGACY, .name = "GET_INFO_LEGACY", .handler = do_get_info_legacy, .perm_check = always_allow },
+-- 
+2.43.0
+

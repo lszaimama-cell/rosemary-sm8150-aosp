@@ -1,0 +1,64 @@
+name: Build Rosemary (MIUI tree)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout patches
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -y
+          for i in 1 2 3; do
+            if sudo apt-get install -y bc bison build-essential ccache flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 device-tree-compiler clang llvm; then break; fi
+            sleep 5
+          done
+
+      - name: Clone MIUI kernel tree
+        run: |
+          git clone --depth 1 -b zundamon-evo-public https://github.com/HeliumStudio-Dev/kernel_xiaomi_raphael.git k
+
+      - name: Apply Rosemary patches
+        run: |
+          cd k
+          git config user.email dsh@local
+          git config user.name dsh
+          for p in ../patches/kraph/*.patch; do
+            git am --3way "$p" || { echo "PATCH FAILED: $p"; git am --abort; exit 1; }
+          done
+          echo "applied $(git log --oneline | wc -l)"
+
+      - name: Configure
+        run: |
+          cd k
+          make -j$(nproc) ARCH=arm64 O=out raphael_defconfig
+
+      - name: Build kernel
+        run: |
+          cd k
+          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- Image.gz 2>&1 | tail -40
+
+      - name: Build dtbo
+        run: |
+          cd k
+          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- dtbs 2>&1 | tail -20 || true
+          ls -l out/arch/arm64/boot/ out/arch/arm64/boot/dts/qcom/ | head -30
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraph-build
+          path: |
+            k/out/arch/arm64/boot/Image.gz
+            k/out/arch/arm64/boot/dtbo.img
+            k/out/arch/arm64/boot/dtb.img
+          if-no-files-found: warn

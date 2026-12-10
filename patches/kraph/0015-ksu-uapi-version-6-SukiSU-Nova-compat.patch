@@ -1,0 +1,34 @@
+From 2e0b104d6e0ce3b68a67fa207bdb5a7f2ffed095 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 23:11:41 +0800
+Subject: [PATCH 15/29] ksu: uapi version 6 (SukiSU Nova compat)
+
+---
+ drivers/staging/kernelsu/include/uapi/supercall.h | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/staging/kernelsu/include/uapi/supercall.h b/drivers/staging/kernelsu/include/uapi/supercall.h
+index 014415d57..1718e0cba 100644
+--- a/drivers/staging/kernelsu/include/uapi/supercall.h
++++ b/drivers/staging/kernelsu/include/uapi/supercall.h
+@@ -5,7 +5,8 @@
+ // 3: scoped su-session driver fd
+ // 4: add KSU_GET_INFO_FLAG_BUNDLED
+ // 5: add EVENT_SERVICES with a start/skip result
+-#define KERNEL_SU_UAPI_VERSION 5
++// 6: add KSU_IOCTL_LOOKUP_SYMBOLS and KSU_GET_INFO_FLAG_PREINIT (SukiSU Nova)
++#define KERNEL_SU_UAPI_VERSION 6
+ 
+ /* Magic numbers for reboot hook to install fd */
+ #define KSU_INSTALL_MAGIC1 0xDEADBEEF
+@@ -25,6 +26,7 @@ struct ksu_become_daemon_cmd {
+ #define KSU_GET_INFO_FLAG_LATE_LOAD (1U << 2)
+ #define KSU_GET_INFO_FLAG_PR_BUILD (1U << 3)
+ #define KSU_GET_INFO_FLAG_BUNDLED (1U << 4)
++#define KSU_GET_INFO_FLAG_PREINIT (1U << 5)
+ 
+ struct ksu_get_info_cmd {
+ 	__u32 version; /* Output: KERNEL_SU_VERSION */
+-- 
+2.43.0
+

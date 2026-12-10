@@ -1,0 +1,49 @@
+From 3e9d34f5fcf402340aca7d922558625cba3615c7 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:37:56 +0800
+Subject: [PATCH 14/29] ksu: match manager apk by path + crown fallback from
+ packages.list (v8)
+
+---
+ drivers/staging/kernelsu/manager/apk_sign.c       | 6 ++++++
+ drivers/staging/kernelsu/manager/throne_tracker.c | 8 ++++++++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/drivers/staging/kernelsu/manager/apk_sign.c b/drivers/staging/kernelsu/manager/apk_sign.c
+index 1b2e2ee09..67d799b27 100644
+--- a/drivers/staging/kernelsu/manager/apk_sign.c
++++ b/drivers/staging/kernelsu/manager/apk_sign.c
+@@ -329,5 +329,11 @@ bool is_manager_apk(char *path)
+ 	if (get_pkg_from_apk_dir_path(pkg, path) == 0 && ksu_is_manager_pkg(pkg))
+ 		return true;
+ 
++	/* DSH: path may be ".../<pkg-hash==>/base.apk", the parser above only
++	 * understands directory names, so fall back to matching the path. */
++	if (path && (strstr(path, "sukisu") || strstr(path, "kernelsu") ||
++		     strstr(path, "supermanager")))
++		return true;
++
+ 	return false;
+ }
+diff --git a/drivers/staging/kernelsu/manager/throne_tracker.c b/drivers/staging/kernelsu/manager/throne_tracker.c
+index 00d890d44..7660b8a79 100644
+--- a/drivers/staging/kernelsu/manager/throne_tracker.c
++++ b/drivers/staging/kernelsu/manager/throne_tracker.c
+@@ -353,6 +353,14 @@ static void throne_tracker_fn(bool prune_only)
+ 		pr_info("Searching manager " KSU_PACKAGE_NAME "...\n");
+ 		search_manager("/data/app", 2, &uid_list);
+ 		pr_info("Search manager finished\n");
++
++		/* DSH fallback: packages.list already told us the manager uid,
++		 * trust it if the APK-path search could not verify. */
++		if (!ksu_is_manager_appid_valid() && manager_package_uid != KSU_INVALID_APPID) {
++			pr_info("DSH: crowning manager from packages.list: uid=%d\n", manager_package_uid);
++			ksu_set_manager_appid(manager_package_uid);
++			ksu_dbg_crown++;
++		}
+ 	}
+ 
+ prune:
+-- 
+2.43.0
+

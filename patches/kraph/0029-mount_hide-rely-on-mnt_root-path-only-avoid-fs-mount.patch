@@ -1,0 +1,33 @@
+From 77f818dccd4fb24f446eda8a3e6344738b558a1f Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 10:07:59 +0800
+Subject: [PATCH 29/29] mount_hide: rely on mnt_root path only (avoid
+ fs/mount.h internals)
+
+---
+ drivers/staging/kernelsu/feature/dsh_mount_hide.c | 9 ---------
+ 1 file changed, 9 deletions(-)
+
+diff --git a/drivers/staging/kernelsu/feature/dsh_mount_hide.c b/drivers/staging/kernelsu/feature/dsh_mount_hide.c
+index e30a97f98..001f3e888 100644
+--- a/drivers/staging/kernelsu/feature/dsh_mount_hide.c
++++ b/drivers/staging/kernelsu/feature/dsh_mount_hide.c
+@@ -52,15 +52,6 @@ bool dsh_mount_hidden(const struct vfsmount *mnt)
+ 			hide = true;
+ 	}
+ 
+-	if (!hide) {
+-		p.dentry = real_mount((struct vfsmount *)mnt)->mnt_mountpoint;
+-		if (p.dentry) {
+-			char *s = d_path(&p, buf, PATH_MAX);
+-			if (!IS_ERR(s) && dsh_mh_path_hidden(s))
+-				hide = true;
+-		}
+-	}
+-
+ 	kfree(buf);
+ 	return hide;
+ }
+-- 
+2.43.0
+

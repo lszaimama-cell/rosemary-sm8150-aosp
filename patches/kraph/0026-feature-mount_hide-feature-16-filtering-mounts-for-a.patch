@@ -1,0 +1,179 @@
+From 8fc87da9f654835130f00fbe8f8868d80a229998 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 09:35:57 +0800
+Subject: [PATCH 26/29] feature: mount_hide (feature 16) filtering mounts for
+ app readers
+
+---
+ .gitignore                                    |  1 +
+ .../staging/kernelsu/feature/dsh_mount_hide.c | 92 +++++++++++++++++++
+ drivers/staging/kernelsu/ksu.c                |  3 +
+ fs/proc_namespace.c                           | 16 ++++
+ 4 files changed, 112 insertions(+)
+ create mode 100644 drivers/staging/kernelsu/feature/dsh_mount_hide.c
+
+diff --git a/.gitignore b/.gitignore
+index 5d5749aea..f81e1a514 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -135,3 +135,4 @@ out/
+ 
+ # Agents markdown file
+ AGENTS.md
++builds/
+diff --git a/drivers/staging/kernelsu/feature/dsh_mount_hide.c b/drivers/staging/kernelsu/feature/dsh_mount_hide.c
+new file mode 100644
+index 000000000..16e7ae3aa
+--- /dev/null
++++ b/drivers/staging/kernelsu/feature/dsh_mount_hide.c
+@@ -0,0 +1,92 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* DSH: mount-view hiding for app processes (feature 16). */
++
++#include <linux/dcache.h>
++#include <linux/fs.h>
++#include <linux/kernel.h>
++#include <linux/mount.h>
++#include <linux/path.h>
++#include <linux/sched.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/uidgid.h>
++
++static bool dsh_mh_enabled = true;
++
++static bool dsh_mh_path_hidden(const char *path)
++{
++	if (!path)
++		return false;
++	if (strstr(path, "/adb/modules"))
++		return true;
++	if (strstr(path, "/data/adb"))
++		return true;
++	if (strstr(path, "KSU"))
++		return true;
++	return false;
++}
++
++bool dsh_mount_hidden(const struct vfsmount *mnt)
++{
++	struct path p;
++	char *buf;
++	bool hide = false;
++	uid_t uid = current_uid().val;
++
++	if (!dsh_mh_enabled)
++		return false;
++
++	/* only filter for apps; root / system / shell stay untouched */
++	if (uid < 10000)
++		return false;
++
++	buf = kmalloc(PATH_MAX, GFP_KERNEL);
++	if (!buf)
++		return false;
++
++	p.mnt = (struct vfsmount *)mnt;
++	p.dentry = mnt->mnt_root;
++	{
++		char *s = d_path(&p, buf, PATH_MAX);
++		if (!IS_ERR(s) && dsh_mh_path_hidden(s))
++			hide = true;
++	}
++
++	if (!hide) {
++		p.dentry = mnt->mnt_mountpoint;
++		if (p.dentry) {
++			char *s = d_path(&p, buf, PATH_MAX);
++			if (!IS_ERR(s) && dsh_mh_path_hidden(s))
++				hide = true;
++		}
++	}
++
++	kfree(buf);
++	return hide;
++}
++
++static int dsh_mh_feature_get(u64 *value)
++{
++	*value = dsh_mh_enabled ? 1 : 0;
++	return 0;
++}
++
++static int dsh_mh_feature_set(u64 value)
++{
++	dsh_mh_enabled = value != 0;
++	pr_info("mount_hide: set to %d\n", dsh_mh_enabled);
++	return 0;
++}
++
++static const struct ksu_feature_handler dsh_mh_handler = {
++	.feature_id = KSU_FEATURE_MOUNT_HIDE,
++	.name = "mount_hide",
++	.get_handler = dsh_mh_feature_get,
++	.set_handler = dsh_mh_feature_set,
++};
++
++void __init dsh_mount_hide_init(void)
++{
++	if (ksu_register_feature_handler(&dsh_mh_handler))
++		pr_err("mount_hide: register feature failed\n");
++}
+diff --git a/drivers/staging/kernelsu/ksu.c b/drivers/staging/kernelsu/ksu.c
+index 2ce337636..d83dca3ee 100644
+--- a/drivers/staging/kernelsu/ksu.c
++++ b/drivers/staging/kernelsu/ksu.c
+@@ -132,6 +132,7 @@ unsigned long ksu_dbg_plines, ksu_dbg_pmatch;
+ #include "feature/sucompat.c"
+ #include "feature/sulog.c"
+ #include "feature/dsh_avc_spoof.c"
++#include "feature/dsh_mount_hide.c"
+ #include "runtime/ksud.c"
+ 
+ #include "sulog/event.c"
+@@ -269,6 +270,8 @@ static int __init kernelsu_init(void)
+ 	ksu_feature_init();
+ 
+ 	dsh_avc_spoof_init();
++
++	dsh_mount_hide_init();
+ 	ksu_sucompat_init();
+ 	ksu_kernel_umount_init();
+ 	ksu_selinux_hide_init();
+diff --git a/fs/proc_namespace.c b/fs/proc_namespace.c
+index 3be05cff6..c10df0675 100644
+--- a/fs/proc_namespace.c
++++ b/fs/proc_namespace.c
+@@ -100,6 +100,14 @@ static void show_type(struct seq_file *m, struct super_block *sb)
+ 
+ static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
+ {
++#ifdef CONFIG_KSU
++	{
++		extern bool dsh_mount_hidden(const struct vfsmount *mnt);
++		if (dsh_mount_hidden(mnt))
++			return SEQ_SKIP;
++	}
++#endif
++
+ 	struct proc_mounts *p = m->private;
+ 	struct mount *r = real_mount(mnt);
+ 	struct path mnt_path = { .dentry = mnt->mnt_root, .mnt = mnt };
+@@ -141,6 +149,14 @@ static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
+ 
+ static int show_mountinfo(struct seq_file *m, struct vfsmount *mnt)
+ {
++#ifdef CONFIG_KSU
++	{
++		extern bool dsh_mount_hidden(const struct vfsmount *mnt);
++		if (dsh_mount_hidden(mnt))
++			return SEQ_SKIP;
++	}
++#endif
++
+ 	struct proc_mounts *p = m->private;
+ 	struct mount *r = real_mount(mnt);
+ 	struct super_block *sb = mnt->mnt_sb;
+-- 
+2.43.0
+

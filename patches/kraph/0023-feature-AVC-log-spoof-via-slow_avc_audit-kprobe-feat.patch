@@ -1,0 +1,251 @@
+From 5870494a7fe575a27bb8bae7af23908fcf2a4490 Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 23:36:12 +0800
+Subject: [PATCH 23/29] feature: AVC log spoof via slow_avc_audit kprobe
+ (feature 10003)
+
+---
+ arch/arm64/configs/raphael_defconfig          |   5 +
+ .../staging/kernelsu/feature/dsh_avc_spoof.c  | 163 ++++++++++++++++++
+ .../staging/kernelsu/include/uapi/feature.h   |   2 +
+ drivers/staging/kernelsu/ksu.c                |   3 +
+ drivers/staging/kernelsu/runtime/ksud.c       |   4 +
+ 5 files changed, 177 insertions(+)
+ create mode 100644 drivers/staging/kernelsu/feature/dsh_avc_spoof.c
+
+diff --git a/arch/arm64/configs/raphael_defconfig b/arch/arm64/configs/raphael_defconfig
+index 61a61f01e..8bcec8a77 100644
+--- a/arch/arm64/configs/raphael_defconfig
++++ b/arch/arm64/configs/raphael_defconfig
+@@ -759,3 +759,8 @@ CONFIG_KSU_SUSFS_SUS_MAPS=y
+ CONFIG_KSU_SUSFS_SUS_MEMFD=y
+ CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+ CONFIG_KSU_SUSFS_ENABLE_LOG=y
++
++# needed for KPROBES (AVC spoof)
++CONFIG_MODULES=y
++CONFIG_MODULE_UNLOAD=y
++CONFIG_KPROBES=y
+diff --git a/drivers/staging/kernelsu/feature/dsh_avc_spoof.c b/drivers/staging/kernelsu/feature/dsh_avc_spoof.c
+new file mode 100644
+index 000000000..a5a760a18
+--- /dev/null
++++ b/drivers/staging/kernelsu/feature/dsh_avc_spoof.c
+@@ -0,0 +1,163 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* DSH: AVC log spoofing (port of SukiSU Nova avc_spoof, GPL-2.0). */
++
++#include <linux/atomic.h>
++#include <linux/kernel.h>
++#include <linux/security.h>
++#include <linux/string.h>
++#include <linux/version.h>
++
++#ifdef CONFIG_KPROBES
++#include <linux/kprobes.h>
++#endif
++
++static u32 dsh_su_sid;
++static u32 dsh_ksu_sid;
++static u32 dsh_priv_app_sid;
++static atomic_t dsh_avc_disable = ATOMIC_INIT(1);
++static bool dsh_avc_enabled = true;
++static bool dsh_avc_boot_done;
++
++#ifdef CONFIG_KPROBES
++static struct kprobe *dsh_avc_kp;
++
++static int dsh_slow_avc_audit_pre(struct kprobe *p, struct pt_regs *regs)
++{
++	u32 *tsid;
++
++	if (atomic_read(&dsh_avc_disable))
++		return 0;
++
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
++	tsid = (u32 *)&PT_REGS_PARM2(regs);
++#else
++	tsid = (u32 *)(unsigned long)regs->regs[2];
++#endif
++
++	if (!tsid)
++		return 0;
++
++	if (*tsid == dsh_su_sid || *tsid == dsh_ksu_sid) {
++		pr_info_ratelimited("avc_spoof: tsid %u -> %u\n", *tsid,
++				    dsh_priv_app_sid);
++		*tsid = dsh_priv_app_sid;
++	}
++	return 0;
++}
++#endif
++
++static int dsh_avc_get_sids(void)
++{
++	int ret;
++
++	ret = security_secctx_to_secid("u:r:su:s0", strlen("u:r:su:s0"),
++				       &dsh_su_sid);
++	if (ret) {
++		pr_info("avc_spoof: su SID not found (%d)\n", ret);
++		return ret;
++	}
++
++	ret = security_secctx_to_secid("u:r:ksu:s0", strlen("u:r:ksu:s0"),
++				       &dsh_ksu_sid);
++	if (ret) {
++		pr_info("avc_spoof: ksu SID not found (%d)\n", ret);
++		return ret;
++	}
++
++	ret = security_secctx_to_secid("u:r:priv_app:s0:c512,c768",
++				       strlen("u:r:priv_app:s0:c512,c768"),
++				       &dsh_priv_app_sid);
++	if (ret) {
++		pr_info("avc_spoof: priv_app SID not found (%d)\n", ret);
++		return ret;
++	}
++
++	pr_info("avc_spoof: sids su=%u ksu=%u priv_app=%u\n", dsh_su_sid,
++		dsh_ksu_sid, dsh_priv_app_sid);
++	return 0;
++}
++
++static void dsh_avc_spoof_enable(void)
++{
++#ifdef CONFIG_KPROBES
++	if (dsh_avc_get_sids())
++		return;
++
++	if (!dsh_avc_kp) {
++		struct kprobe *kp = kzalloc(sizeof(*kp), GFP_KERNEL);
++		int ret;
++
++		if (!kp)
++			return;
++		kp->symbol_name = "slow_avc_audit";
++		kp->pre_handler = dsh_slow_avc_audit_pre;
++		ret = register_kprobe(kp);
++		pr_info("avc_spoof: register kprobe ret=%d\n", ret);
++		if (ret) {
++			kfree(kp);
++			atomic_set(&dsh_avc_disable, 1);
++			return;
++		}
++		dsh_avc_kp = kp;
++	}
++	atomic_set(&dsh_avc_disable, 0);
++	pr_info("avc_spoof: enabled\n");
++#else
++	pr_warn("avc_spoof: CONFIG_KPROBES disabled\n");
++#endif
++}
++
++static void dsh_avc_spoof_disable(void)
++{
++#ifdef CONFIG_KPROBES
++	if (dsh_avc_kp) {
++		unregister_kprobe(dsh_avc_kp);
++		synchronize_rcu();
++		kfree(dsh_avc_kp);
++		dsh_avc_kp = NULL;
++	}
++#endif
++	atomic_set(&dsh_avc_disable, 1);
++	pr_info("avc_spoof: disabled\n");
++}
++
++static int dsh_avc_feature_get(u64 *value)
++{
++	*value = dsh_avc_enabled ? 1 : 0;
++	return 0;
++}
++
++static int dsh_avc_feature_set(u64 value)
++{
++	bool enable = value != 0;
++
++	dsh_avc_enabled = enable;
++	if (enable)
++		dsh_avc_spoof_enable();
++	else
++		dsh_avc_spoof_disable();
++	return 0;
++}
++
++static const struct ksu_feature_handler dsh_avc_handler = {
++	.feature_id = KSU_FEATURE_AVC_SPOOF,
++	.name = "avc_spoof",
++	.get_handler = dsh_avc_feature_get,
++	.set_handler = dsh_avc_feature_set,
++};
++
++static bool dsh_avc_registered;
++
++void __init dsh_avc_spoof_init(void)
++{
++	dsh_avc_registered = !ksu_register_feature_handler(&dsh_avc_handler);
++	if (!dsh_avc_registered)
++		pr_err("avc_spoof: register feature failed\n");
++}
++
++void dsh_avc_spoof_late_init(void)
++{
++	dsh_avc_boot_done = true;
++	if (dsh_avc_enabled)
++		dsh_avc_spoof_enable();
++}
+diff --git a/drivers/staging/kernelsu/include/uapi/feature.h b/drivers/staging/kernelsu/include/uapi/feature.h
+index 0cb862e5b..e2b43f4e2 100644
+--- a/drivers/staging/kernelsu/include/uapi/feature.h
++++ b/drivers/staging/kernelsu/include/uapi/feature.h
+@@ -9,6 +9,8 @@ enum ksu_feature_id {
+ 	KSU_FEATURE_SELINUX_HIDE = 4,
+ 	// 5 was webview_zygote_umount (v3.3.0), keep it unused so stale configs don't apply
+ 	KSU_FEATURE_SHELL_SU_ADB_ONLY = 6,
++	KSU_FEATURE_MOUNT_HIDE = 16,
++	KSU_FEATURE_AVC_SPOOF = 10003,
+ 
+ 	KSU_FEATURE_MAX
+ };
+diff --git a/drivers/staging/kernelsu/ksu.c b/drivers/staging/kernelsu/ksu.c
+index 4a95e240b..2ce337636 100644
+--- a/drivers/staging/kernelsu/ksu.c
++++ b/drivers/staging/kernelsu/ksu.c
+@@ -131,6 +131,7 @@ unsigned long ksu_dbg_plines, ksu_dbg_pmatch;
+ #include "feature/shell_su_adb_only.c"
+ #include "feature/sucompat.c"
+ #include "feature/sulog.c"
++#include "feature/dsh_avc_spoof.c"
+ #include "runtime/ksud.c"
+ 
+ #include "sulog/event.c"
+@@ -266,6 +267,8 @@ static int __init kernelsu_init(void)
+ #endif
+ 	// register features
+ 	ksu_feature_init();
++
++	dsh_avc_spoof_init();
+ 	ksu_sucompat_init();
+ 	ksu_kernel_umount_init();
+ 	ksu_selinux_hide_init();
+diff --git a/drivers/staging/kernelsu/runtime/ksud.c b/drivers/staging/kernelsu/runtime/ksud.c
+index 57696ce8d..a7301aa3f 100644
+--- a/drivers/staging/kernelsu/runtime/ksud.c
++++ b/drivers/staging/kernelsu/runtime/ksud.c
+@@ -88,8 +88,12 @@ void on_module_mounted(void)
+ 	ksu_module_mounted = true;
+ }
+ 
++extern void dsh_avc_spoof_late_init(void);
++
+ void on_boot_completed(void)
+ {
++	dsh_avc_spoof_late_init();
++
+ 	ksu_boot_completed = true;
+ 	pr_info("on_boot_completed!\n");
+ 	track_throne(true);
+-- 
+2.43.0
+

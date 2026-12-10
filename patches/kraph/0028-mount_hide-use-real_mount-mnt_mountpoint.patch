@@ -1,0 +1,25 @@
+From 6c4317ad5cba2ff41c422f5d4ea697ba52b0ca0b Mon Sep 17 00:00:00 2001
+From: DSH Builder <dsh-builder@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 09:54:25 +0800
+Subject: [PATCH 28/29] mount_hide: use real_mount()->mnt_mountpoint
+
+---
+ drivers/staging/kernelsu/feature/dsh_mount_hide.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/staging/kernelsu/feature/dsh_mount_hide.c b/drivers/staging/kernelsu/feature/dsh_mount_hide.c
+index 16e7ae3aa..e30a97f98 100644
+--- a/drivers/staging/kernelsu/feature/dsh_mount_hide.c
++++ b/drivers/staging/kernelsu/feature/dsh_mount_hide.c
+@@ -53,7 +53,7 @@ bool dsh_mount_hidden(const struct vfsmount *mnt)
+ 	}
+ 
+ 	if (!hide) {
+-		p.dentry = mnt->mnt_mountpoint;
++		p.dentry = real_mount((struct vfsmount *)mnt)->mnt_mountpoint;
+ 		if (p.dentry) {
+ 			char *s = d_path(&p, buf, PATH_MAX);
+ 			if (!IS_ERR(s) && dsh_mh_path_hidden(s))
+-- 
+2.43.0
+
