@@ -47,7 +47,7 @@ jobs:
           import re
           p = 'scripts/dtc/Makefile'
           s = open(p).read()
-          s = re.sub(r'ifeq \(\$\(shell pkg-config --exists yaml-0\.1[^\n]*\n', 'ifeq (1,2)\n', s, count=1)
+          s = re.sub(r'ifeq \(\$\(shell pkg-config --exists yaml-0\.1[^\n]*\n', 'ifeq (1,1)\n', s, count=1)
           open(p,'w').write(s)
           print(s[s.find('ifeq'):s.find('endif')+6])
           EOF
