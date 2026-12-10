@@ -73,8 +73,8 @@ jobs:
       - name: Build dtbo
         run: |
           cd k
-          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- LD=ld.lld AR=llvm-ar NM=llvm-nm KCFLAGS=-Wno-implicit-function-declaration dtbs 2>&1 | tail -20 || true
-          ls -l out/arch/arm64/boot/ out/arch/arm64/boot/dts/qcom/ | head -30
+          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- LD=ld.lld AR=llvm-ar NM=llvm-nm KCFLAGS=-Wno-implicit-function-declaration dtbo.img 2>&1 | tail -20 || true
+          ls -l out/arch/arm64/boot/ | head -20
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
