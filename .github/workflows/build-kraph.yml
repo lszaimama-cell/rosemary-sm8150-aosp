@@ -40,6 +40,18 @@ jobs:
           done
           echo "applied $(git log --oneline | wc -l)"
 
+      - name: Force NO_YAML in kernel dtc
+        run: |
+          cd k
+          python3 - <<'EOF'
+          import re
+          p = 'scripts/dtc/Makefile'
+          s = open(p).read()
+          s = re.sub(r'ifeq \(\$\(shell pkg-config --exists yaml-0\.1[^\n]*\n', 'ifeq (1,2)\n', s, count=1)
+          open(p,'w').write(s)
+          print(s[s.find('ifeq'):s.find('endif')+6])
+          EOF
+
       - name: Configure
         run: |
           cd k
@@ -48,12 +60,12 @@ jobs:
       - name: Build kernel
         run: |
           cd k
-          make -j$(nproc) ARCH=arm64 O=out CC=aarch64-linux-gnu-gcc CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=aarch64-linux-gnu- HOSTLDLIBS_dtc=-lyaml Image.gz 2>&1 | tail -40
+          make -j$(nproc) ARCH=arm64 O=out CC=aarch64-linux-gnu-gcc CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=aarch64-linux-gnu- Image.gz 2>&1 | tail -40
 
       - name: Build dtbo
         run: |
           cd k
-          make -j$(nproc) ARCH=arm64 O=out CC=aarch64-linux-gnu-gcc CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=aarch64-linux-gnu- HOSTLDLIBS_dtc=-lyaml dtbs 2>&1 | tail -20 || true
+          make -j$(nproc) ARCH=arm64 O=out CC=aarch64-linux-gnu-gcc CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=aarch64-linux-gnu- dtbs 2>&1 | tail -20 || true
           ls -l out/arch/arm64/boot/ out/arch/arm64/boot/dts/qcom/ | head -30
 
       - name: Upload artifact
