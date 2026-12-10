@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get update -y
           for i in 1 2 3; do
-            if sudo apt-get install -y bc bison build-essential ccache flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 device-tree-compiler clang llvm; then break; fi
+            if sudo apt-get install -y bc bison build-essential ccache flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 device-tree-compiler libyaml-dev clang llvm; then break; fi
             sleep 5
           done
 
@@ -45,12 +45,12 @@ jobs:
       - name: Build kernel
         run: |
           cd k
-          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- Image.gz 2>&1 | tail -40
+          make -j$(nproc) ARCH=arm64 O=out CC=aarch64-linux-gnu-gcc CROSS_COMPILE=aarch64-linux-gnu- Image.gz 2>&1 | tail -40
 
       - name: Build dtbo
         run: |
           cd k
-          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- dtbs 2>&1 | tail -20 || true
+          make -j$(nproc) ARCH=arm64 O=out CC=aarch64-linux-gnu-gcc CROSS_COMPILE=aarch64-linux-gnu- dtbs 2>&1 | tail -20 || true
           ls -l out/arch/arm64/boot/ out/arch/arm64/boot/dts/qcom/ | head -30
 
       - name: Upload artifact
