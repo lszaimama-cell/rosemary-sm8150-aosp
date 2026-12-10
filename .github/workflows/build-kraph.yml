@@ -52,6 +52,12 @@ jobs:
           print(s[s.find('ifeq'):s.find('endif')+6])
           EOF
 
+      - name: Strip incompatible clang flags
+        run: |
+          cd k
+          sed -i 's/ -mllvm -regalloc-enable-advisor=release//g' Makefile
+          grep -n "regalloc" Makefile || echo "regalloc flags removed"
+
       - name: Configure
         run: |
           cd k
