@@ -47,5 +47,25 @@ if 'rosemary_recalc_mdp_transfer' not in s:
         print('dsi_display.c: mdp transfer recalc added')
     else:
         print('dsi_display.c: anchor missing')
+
+# diagnostic print: what the kernel actually parsed for this mode
+if 'rosemary_dsi_dbg' not in s:
+    a2 = ('\t\tis_cmd_mode = (display_mode.panel_mode == DSI_OP_CMD_MODE);\n')
+    dbg = ('\t\tpr_info("rosemary_dsi_dbg: fps=%u hfp=%u hbp=%u hpw=%u vfp=%u vbp=%u vpw=%u clk=%llu pclk=%u cmd=%d\\n",\n'
+           '\t\t\tdisplay_mode.timing.refresh_rate,\n'
+           '\t\t\tdisplay_mode.timing.h_front_porch,\n'
+           '\t\t\tdisplay_mode.timing.h_back_porch,\n'
+           '\t\t\tdisplay_mode.timing.h_sync_width,\n'
+           '\t\t\tdisplay_mode.timing.v_front_porch,\n'
+           '\t\t\tdisplay_mode.timing.v_back_porch,\n'
+           '\t\t\tdisplay_mode.timing.v_sync_width,\n'
+           '\t\t\tdisplay_mode.timing.clk_rate_hz,\n'
+           '\t\t\tdisplay_mode.pixel_clk_khz,\n'
+           '\t\t\tis_cmd_mode);\n')
+    if a2 in s:
+        s = s.replace(a2, a2 + dbg, 1)
+        open(os.path.join(ROOT, D + 'dsi_display.c'), 'w').write(s)
+        print('dsi_display.c: diagnostic print added')
+
 else:
     print('already applied')
