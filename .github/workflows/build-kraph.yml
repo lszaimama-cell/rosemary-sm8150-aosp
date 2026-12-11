@@ -70,6 +70,12 @@ jobs:
           cd k
           make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- LD=ld.lld AR=llvm-ar NM=llvm-nm KCFLAGS=-Wno-implicit-function-declaration Image.gz 2>&1 | tail -40
 
+      - name: Build dtb
+        run: |
+          cd k
+          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- LD=ld.lld AR=llvm-ar NM=llvm-nm KCFLAGS=-Wno-implicit-function-declaration dtb.img 2>&1 | tail -10 || true
+          ls -l out/arch/arm64/boot/*.img out/arch/arm64/boot/dtb* 2>/dev/null | head -8
+
       - name: Build dtbo
         run: |
           cd k
@@ -84,4 +90,5 @@ jobs:
             k/out/arch/arm64/boot/Image.gz
             k/out/arch/arm64/boot/dtbo.img
             k/out/arch/arm64/boot/dtb.img
+            k/out/arch/arm64/boot/dtb
           if-no-files-found: warn
