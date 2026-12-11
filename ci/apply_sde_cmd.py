@@ -88,6 +88,14 @@ NEW_FUNC = r'''static void sde_encoder_frame_done_callback(
 fp = os.path.join(ROOT, PATH)
 s = open(fp, encoding='utf-8', errors='ignore').read()
 
+# add frame_done_cnt to struct sde_encoder_virt (MIUI has it, LOS doesn't)
+if 'frame_done_cnt' not in s.split('struct sde_encoder_virt')[1][:3000]:
+    a = '\tuint32_t te_source;\n'
+    if a in s:
+        s = s.replace(a, a + '\tatomic_t frame_done_cnt[MAX_PHYS_ENCODERS_PER_VIRTUAL];\n', 1)
+        open(fp, 'w', encoding='utf-8').write(s)
+        print('sde_encoder.c: frame_done_cnt added')
+
 m = re.search(r'^static void sde_encoder_frame_done_callback\s*\([^;]*?\)\s*\{', s, re.M)
 if not m:
     print('anchor not found')
