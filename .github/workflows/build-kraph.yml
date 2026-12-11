@@ -40,6 +40,12 @@ jobs:
           done
           echo "applied $(git log --oneline | wc -l)"
 
+      - name: Apply Droidspaces patches
+        run: python3 ci/apply_droidspaces.py k
+
+      - name: Integrate NoMount
+        run: python3 ci/apply_nomount.py k
+
       - name: Force NO_YAML in kernel dtc
         run: |
           cd k
@@ -59,6 +65,12 @@ jobs:
           grep -n "regalloc" Makefile || echo "regalloc flags removed"
           sed -i 's/ld\.gold/ld.lld/g' arch/arm64/kernel/vdso/Makefile arch/arm64/Makefile 2>/dev/null || true
           grep -rn "ld.lld" arch/arm64/kernel/vdso/Makefile arch/arm64/Makefile 2>/dev/null | head -3
+
+      - name: Merge container config into defconfig
+        run: |
+          cd k
+          cat ../ci/droidspaces.config >> arch/arm64/configs/raphael_defconfig
+          echo "merged $(wc -l < ../ci/droidspaces.config) options"
 
       - name: Configure
         run: |
