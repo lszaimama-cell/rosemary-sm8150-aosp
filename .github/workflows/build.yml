@@ -50,7 +50,7 @@ jobs:
           python3 ci/apply.py k
           python3 ci/apply_kcal.py k
           python3 ci/apply_susfs.py k
-          python3 ci/apply_sde_cmd.py k
+          python3 ci/apply_sde_all.py k
           python3 ci/apply_dsi_mdp.py k
           python3 ci/fix_dtbo.py k
           cd k
