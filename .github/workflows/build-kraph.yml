@@ -68,7 +68,7 @@ jobs:
       - name: Build kernel
         run: |
           cd k
-          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- LD=ld.lld AR=llvm-ar NM=llvm-nm KCFLAGS=-Wno-implicit-function-declaration Image.gz 2>&1 | tail -40
+          make -j$(nproc) ARCH=arm64 O=out CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- LD=ld.lld AR=llvm-ar NM=llvm-nm KCFLAGS=-Wno-implicit-function-declaration Image.gz-dtb 2>&1 | tail -40
 
       - name: Build dtb
         run: |
@@ -87,6 +87,7 @@ jobs:
         with:
           name: kraph-build
           path: |
+            k/out/arch/arm64/boot/Image.gz-dtb
             k/out/arch/arm64/boot/Image.gz
             k/out/arch/arm64/boot/dtbo.img
             k/out/arch/arm64/boot/dtb.img

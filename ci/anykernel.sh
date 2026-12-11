@@ -34,17 +34,18 @@ fi
 # dynamic-partition ROM always keeps a ramdisk
 ui_print '   [*] ROM type: dynamic partitions'
 
-# 1. attach our DTB to the kernel (MIUI kernel needs its own dtb)
-if [ -s $AKHOME/dtb.img ] || [ -s $AKHOME/dtb ]; then
-  if [ -s $AKHOME/dtb.img ]; then DTB=$AKHOME/dtb.img; else DTB=$AKHOME/dtb; fi
-  ui_print "   [*] Attaching $(basename $DTB) to kernel"
-  cat $AKHOME/Image.gz $DTB > $AKHOME/Image.gz-dtb
+# 1. kernel with dtb attached (Image.gz-dtb is built by the kernel tree)
+if [ -s $AKHOME/Image.gz-dtb ]; then
+  ui_print '   [*] Using Image.gz-dtb (kernel + dtb)'
   if [ -f $SPLITIMG/dtb ]; then
     ui_print '   [*] Boot has a DTB section: replacing it'
-    cp -f $DTB $AKHOME/dtb
+    tail -c +$(( $(stat -c%s $AKHOME/Image.gz 2>/dev/null || echo 0) + 1 )) $AKHOME/Image.gz-dtb > $AKHOME/dtb 2>/dev/null || true
   fi
+elif [ -s $AKHOME/Image.gz ]; then
+  ui_print '   [!] Image.gz-dtb missing, flashing kernel only'
+  cp -f $AKHOME/Image.gz $AKHOME/Image.gz-dtb
 else
-  ui_print '   [!] No dtb found in package'
+  abort '   [!] No kernel image in package'
 fi
 
 # 2. cmdline for dynamic partitions
