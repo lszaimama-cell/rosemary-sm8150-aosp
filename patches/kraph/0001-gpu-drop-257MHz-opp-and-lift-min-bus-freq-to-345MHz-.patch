@@ -1,0 +1,50 @@
+From 28c58a40d7dfd86626d9a5fe5b6994e87f237ec3 Mon Sep 17 00:00:00 2001
+From: dsh <dsh@local>
+Date: Sat, 12 Dec 2026 12:46:52 +0800
+Subject: [PATCH] gpu: drop 257MHz opp and lift min bus freq to 345MHz (fix
+ slow animations)
+
+---
+ arch/arm64/boot/dts/qcom/sm8150-gpu-v2.dtsi | 4 ----
+ arch/arm64/boot/dts/qcom/sm8150-v2.dtsi     | 4 ++--
+ 2 files changed, 2 insertions(+), 6 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-gpu-v2.dtsi b/arch/arm64/boot/dts/qcom/sm8150-gpu-v2.dtsi
+index 079118943..6f71b5e29 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-gpu-v2.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8150-gpu-v2.dtsi
+@@ -49,9 +49,5 @@
+ 			opp-microvolt = <35>;
+ 		};
+ 
+-		opp-257000000 {
+-			opp-hz = /bits/ 64 <257000000>;
+-			opp-microvolt = <25>;
+-		};
+ 	};
+ };
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-v2.dtsi b/arch/arm64/boot/dts/qcom/sm8150-v2.dtsi
+index c3907429a..588c1c56b 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-v2.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8150-v2.dtsi
+@@ -481,7 +481,7 @@
+ 
+ 			qcom,gpu-pwrlevel@7 {
+ 				reg = <7>;
+-				qcom,gpu-freq = <257000000>;
++				qcom,gpu-freq = <345000000>;
+ 				qcom,bus-freq = <3>;
+ 				qcom,bus-min = <2>;
+ 				qcom,bus-max = <4>;
+@@ -544,7 +544,7 @@
+ 
+ 			qcom,gpu-pwrlevel@5 {
+ 				reg = <5>;
+-				qcom,gpu-freq = <257000000>;
++				qcom,gpu-freq = <345000000>;
+ 				qcom,bus-freq = <3>;
+ 				qcom,bus-min = <2>;
+ 				qcom,bus-max = <4>;
+-- 
+2.43.0
+
